@@ -288,11 +288,13 @@ Im going to go with cross validation since my dataset is not large so it would n
 
 # SECTION 2: MIA
 
-## Regression model - KNN Regression
+## Regression model
 
 ### Which method are you using?
 
 State which method you are using.
+
+I will be using KNN regression for the regression model.
 
 ### Missing values drop
 
@@ -312,24 +314,6 @@ gap_knnreg <- gap |>
 
 ```
 
-```{r}
-#REMOVE LATER
-#TEST TRAIN SPLIT
-
-set.seed(2005)
-knnreg_parts <- gap_knnreg |> 
-  initial_split(prop = 0.8) #making split
-
-knnreg_train <- knnreg_parts |>
-  training() #getting training data
-
-knnreg_test <- knnreg_parts |>
-  testing() #getting testing data
-
-list(knnreg_train, knnreg_test) |>
-  map_int(nrow) #checking sizes could do seperately and avoid list
-```
-
 ### Making model
 
 Make your regression model. Tune or feature select as suitable for your model.
@@ -340,7 +324,7 @@ reg_metrics <- metric_set(mae, mse, rmse)
 
 # Folds
 set.seed(2005)
-folds <- vfold_cv(gap_knnreg, v = 5)
+knnreg_folds <- vfold_cv(gap_knnreg, v = 5)
 
 # Recipe
 knnreg_recipe <- recipe(murder_rate ~ ., data = gap_knnreg) |>
@@ -365,7 +349,7 @@ knnreg_grid <- tibble(neighbors = seq(from=1, to=15, by=2))
 # Cross validation
 knnreg_cv <- tune_grid(
   knnreg_wf,
-  resamples = folds,
+  resamples = knnreg_folds,
   grid = knnreg_grid,
   metrics = reg_metrics
 )
@@ -404,7 +388,7 @@ There are no ways of knowing which are the most important variables when using a
 Check for overfitting.
 
 ```{r}
-test_results <- augment(knnreg_fit, new_data = knnreg_train)
+test_results <- augment(knnreg_fit, new_data = gap_knnreg)
 
 knn_metrics<-reg_metrics(test_results, truth = murder_rate, estimate = .pred)
 
@@ -424,19 +408,32 @@ combined_metrics <- knn_metrics |>
 combined_metrics
 ```
 
+According to the results of the regression metrics on the knn regression model and on the cross validation, there are moderate indications of overfitting. The most noticable indicator is that mse more than doubled from 30.25 to 70.93.
+
+The moderate overfitting can be explained by the use of a small k-nearest neighbors value, neighbors = 3, on a small dataset of only \~120 rows.
+
 ### Evaluate model quality
 
 Evaluate model quality
 
 ```{r}
-knn_metrics
+#Accuracy
+gap_knnreg |> 
+  summarise(
+    target_mean = mean(murder_rate, na.rm = TRUE),
+    target_sd   = sd(murder_rate, na.rm = TRUE)
+  )
 ```
 
-## Classification model - Random Forest
+In order to assess the accuracy of the model, I compared the MAE (of the cv metrics) with the mean, and the RMSE (of the cv metrics) with the standard deviation. The MAE is 4.84 while the mean is 8.22, this indicates that there was a prediction error of about 4.84/8.22 = \~59%. The RMSE is 7.95 while the standard deviation is 10.95, because the RMSE is smaller than the standard deviation, it means that the model does a good job at predicting murder_rate.
+
+## Classification model
 
 ### Which method are you using?
 
 State which method you are using.
+
+I will be using random forest for the classification model.
 
 ### Missing values drop
 
@@ -455,29 +452,19 @@ gap_rf <- gap |>
   drop_na()
 ```
 
-```{r}
-#REMOVE LATER
-#TEST TRAIN SPLIT
-
-set.seed(2005)
-rf_parts <- gap_rf |> 
-  initial_split(prop = 0.8) #making split
-
-rf_train <- rf_parts |>
-  training() #getting training data
-
-rf_test <- rf_parts |>
-  testing() #getting testing data
-
-list(rf_train, rf_test) |>
-  map_int(nrow) #checking sizes could do seperately and avoid list
-```
-
 ### Making model
 
 Make your classification model. Tune or feature select as suitable for your model.
 
 ```{r}
+gap_rf<-gap_rf|>
+  mutate(sexual_harassment=as.factor(sexual_harassment))
+
+set.seed(2005)
+rf_folds <- vfold_cv(gap_rf, v = 5)
+
+classification_metrics=metric_set(accuracy)
+
 #Random Forest Recipe
 rf_recipe=recipe(sexual_harassment ~ ., data = gap_rf) |>
   step_novel(all_nominal_predictors()) |>
@@ -491,10 +478,6 @@ rf_spec <- rand_forest() |>
   set_engine("ranger",importance = "impurity")
 
 #Workflow
-rf_spec <- rand_forest() |>
-  set_mode("classification")|>
-  set_engine("ranger",importance = "impurity") #Impurity here is sum of squares residual
-
 rf_workflow <- workflow() |>
   add_recipe(rf_recipe) |>
   add_model(rf_spec)
@@ -502,7 +485,6 @@ rf_workflow <- workflow() |>
 #Model fit
 rf_fit=rf_workflow |>
   fit(data = gap_rf)
-
 ```
 
 ### Which variables
@@ -530,21 +512,54 @@ importance_df |>
   )
 ```
 
+According to the random forest model, the best variables for predicting sexual_harassment are gini, corruption_index, and suicide_rate. Gini is not a surprising predictor. Urban_pop is a surprising variable to be ranked so high as a good predictor, it would be interesting to explore deeper into why this variable is placed as high as it is.
+
 ### Check for overfitting
 
 Check for overfitting.
 
 ```{r}
+#Metrics on the data
+test_results <- augment(rf_fit, new_data = gap_rf)
 
+rf_metrics<-classification_metrics(test_results, truth = sexual_harassment, estimate = .pred_class)
+
+#Metrics on the cross validation
+rf_cv <- 
+  rf_workflow |> 
+  fit_resamples(resamples = rf_folds,
+                metrics = classification_metrics)
+
+cv_metrics<-collect_metrics(rf_cv)
+
+combined_metrics <- cv_metrics |>
+  select(.metric, cv_estimate = mean) |>
+  left_join(
+    rf_metrics |> select(.metric, lm_estimate = .estimate),
+    by = ".metric"
+  ) |>
+  rename(
+    `Cross-Validation` = cv_estimate,
+    `Overall Random Forest`        = lm_estimate
+  )
+
+combined_metrics
 ```
+
+To check for overfitting of the random forest model, i compared the accuracy of the cross validation set and the full dataset. The accuracy drops by about 10% when working on unseen data. This indicates some mild overfitting, but the accuracy of the model on unseen data itself is still high being 84.8%
 
 ### Evaluate model quality
 
 Evaluate model quality
 
 ```{r}
-
+test_results|>
+  conf_mat(truth = sexual_harassment, estimate = .pred_class)
+test_results|>
+  classification_metrics(truth = sexual_harassment, estimate = .pred_class)
 ```
+
+The random forest model had a very high accuracy on the full data which means that it did a good job at determining the best variables to use in order to predict the outcome of sexual_harassment.
 
 ## Variable selection comparison
 
@@ -861,7 +876,6 @@ free_fit <-
   glm_workflow |>
   fit(data = gap_train)
 
-
 ```
 
 ### Equation and Graph of model
@@ -874,7 +888,6 @@ tidy(free_fit) # we will also use this for p-value in the next section!
 
 # GRAPH
 gap_bin <- gap_train |> 
-
   mutate(bin_freedom=if_else(freedom_status=="F",1,0))
 
 ggplot(gap_bin, aes(x = corruption_index, y = bin_freedom)) + 
@@ -972,7 +985,6 @@ This is a space for additional EDA that is related to your clustering/PCA or add
 *Disclaimer NOTE:* As disclosed in the Disclosure Document, some elements in this section has been created/ assisted with AI. The faceted box plots where created using AI prompt, and the data preprocessing was AI assisted.
 
 ```{r}
-
 predictors <- c(colnames(gap_clean|> # remove Categorical predictors for logistic regression
            select(-geo, -name, -world_4region,-landlocked, -sexual_harassment,-income_level,-female_hos, -democracy)))
 predictors
