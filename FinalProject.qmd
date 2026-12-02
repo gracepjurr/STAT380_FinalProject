@@ -563,22 +563,13 @@ State which method you are using.
 
 State which categorical variable you will use as a hold out.
 
-**democracy** - "Derived  variable from EIU democracy variable, yes if score is 60 and above (6 and above original scale)"
+**democracy** - "Derived variable from EIU democracy variable, yes if score is 60 and above (6 and above original scale)"
 
 ### Missing values drop
 
 Should you be dropping missing values for your technique? If so are there variables you should drop before dropping rows with missing values? Put the code and explanation here.
 
 *Explanation:* For Kmeans it is best to drop missing values. We should remove any variables PRIOR to dropping missing values so we do not remove additional rows. We are planning on removing categorical variables for Kmeans clustering.
-
-```{r}
-
-
-gapminderCluster <- gapminder|>
-  select()|> # Remove categorical vars
-    drop_na() # Drop missing values
-
-```
 
 ### Will you use categorical variables in your clusters?
 
@@ -588,18 +579,7 @@ No, we will not be using categorical variables in our clusters. This is because 
 
 ```{r}
 # Processing the data
-gap_clust <-gapminder|>
-  select(-geo, -world_4region,-landlocked,-freedom_status,-sexual_harassment,-income_level,-female_hos)|>
-  drop_na()
-```
-
-### Making clusters
-
-No, we will not be using categorical variables in our clusters. This is because calculating clusters requires calculating the euclidean distance between *numerical* points. Trying to calculate distance averages on categorical variables is not possible without changing the data (which is something we are not familiar with).
-
-```{r}
-# Processing the data
-gap_clust <-gapminder|>
+gap_clust <-gap_clean|>
   select(-geo, -world_4region,-landlocked,-freedom_status,-sexual_harassment,-income_level,-female_hos)|>
   drop_na()
 ```
@@ -612,7 +592,7 @@ Make your clusters. Tune for how many clusters as part of the process.
 
 #Perform k-means clustering
 
-set.seed(123)
+set.seed(2005)
 kmeans_spec<- k_means(num_clusters = tune()) |>
   set_engine("stats")
 
@@ -639,7 +619,7 @@ kmeans_tuned <- tune_cluster(
 assignments <- map_dfr(2:9, \(k) {
   kmeans_wf |>
     finalize_workflow(tibble(num_clusters = k)) |>
-    fit(data = full) |>
+    fit(data = gap_clust) |>
     augment(new_data = gap_clust) |>
     mutate(k = k)
 })
@@ -658,7 +638,7 @@ ggplot(mapping=aes(x=num_clusters, y=.estimate)) +
    scale_x_continuous(breaks = seq(from = 1, to = 9, by = 1)) 
 ```
 
-*Note:* From the graph we can see that there is not necessarily a strong "elbow" point. The closest number of clusters that illustrate this dip is 5, so we will use this value for our best cluster number. 
+*Note:* From the graph we can see that there is not necessarily a strong "elbow" point. The closest number of clusters that illustrate this dip is 6, so we will use this value for our best cluster number. 
 
 
 ### Cluster quality
@@ -666,8 +646,8 @@ ggplot(mapping=aes(x=num_clusters, y=.estimate)) +
 Evaluate cluster metrics on your final clusters.
 
 ```{r}
-set.seed(123)
-kmeans_spec<- k_means(num_clusters = 5) |>
+set.seed(2005)
+kmeans_spec<- k_means(num_clusters = 6) |>
   set_engine("stats")
 
 final_kmeans_wf<-workflow()|>
@@ -680,7 +660,8 @@ kmeans_fit <-final_kmeans_wf|>
 kmeans_fit|>sse_within_total(gap_clust)
 kmeans_fit|>silhouette_avg(gap_clust)
 ```
-When we compare the `sse_within_total`, we can see that total sum of square errors within the clusters for 5 clusters is 236.9492, compared to 183.761 for 7 clusters. This is notable since the lower `sse_within_total` indicates the clusters are more compact together (data more tightly surrounds the centroid of the cluster). While this is an interesting note to make, this does not automatically mean cluster cohesion is better. In fact, we can further verify the performance of 5 clusters against 7 clusters (the next steepest slope in the above graph) using the `silhouette_avg` calculated above. We can see that the average silhouette score for 5 clusters is 0.2245215, compared to 0.197595 for 7 clusters. This indicates that the 5 cluster solution produces better defined clusters even with less tightly grouped clusters. This ultimately supports our original selection of 5 clusters. 
+
+When we compare the `sse_within_total`, we can see that total sum of square errors within the clusters for 6 clusters is 192.0549, compared to 179.4009 for 7 clusters. This is notable since the lower `sse_within_total` indicates the clusters are more compact together (data more tightly surrounds the centroid of the cluster). While this is an interesting note to make, this does not automatically mean cluster cohesion is better. In fact, we can further verify the performance of 6 clusters against 7 clusters (the next steepest slope in the above graph) using the `silhouette_avg` calculated above. We can see that the average silhouette score for 6 clusters is 0.2146189, compared to 0.19123 for 7 clusters. This indicates that the 6 cluster selection produces better defined clusters even with less tightly grouped clusters. This ultimately supports our original selection of 6 clusters. 
 
 ### Check against hold out categorical variable
 
@@ -697,7 +678,7 @@ dem_results|>
        title="Cluster Assignments for Democracy Variable")
 ```
 
-*Discussion:* From the graph, we can see that our hold out variable, `Democracy`, matched the clusters fairly well. We can see that the best performing clusters were `cluster_1`, `cluster_3`, and `cluster_4` which successfully clustered data matching Countries with democracy along with `cluster_5` which was successful in clustering countries with no democracy. The only standout cluster is `cluster_2` which has some overlap in clustering countries with and without democracies. We will make note of the number of observations from each group, however, as there are many more countries observed with democracy compared to countries without democracy which can influence classification. Overall the graph shows that the model has relatively strong alignment with classifying our holdout variable. 
+*Discussion:* From the graph, we can see that our hold out variable, `Democracy`, matched the clusters very well. We can see that `cluster_1`, `cluster_2`, `cluster_3`, and `cluster_4` all successfully clustered data matching Countries with democracy along with `cluster_5` and `cluster_6` which was successful in clustering countries with no democracy. Some clusters hold more observations than others, and we will also make note of the number of observations from each group since there are many more countries observed with democracy compared to countries without democracy which can influence classification. Overall the graph shows that the model has relatively strong alignment with classifying our holdout variable. 
 
 ### PCA
 
@@ -747,7 +728,7 @@ ggplot(eigenvalues, aes(x = component, y = value)) +
   labs(x="PCA component", y="Eigenvalue", title="Scree Plot of PCA Eigenvalues" )
 ```
 
-From the above scree plots, we can see that component 1 and 2 explain a little over 60% of variation (about 52% for component 1 and 13% for component 2). In the second scree plot, the Eigenvalue tells us how much variance the Principal components have. We can see that component 1 has the largest value meaning it has the largest amount of variance which catches the most amount of information. Component 2 has the second largest Eigenvalue which is also important to note. After these two components, we can see from both graphs that the amount of additional variance explained by each component decreases considerably. This suggests decreasing gain from including additional components. For this reason, the first two components will be particularly important for our PCA.
+From the above scree plots, we can see that component 1 and 2 explain close to 70% of variation (close to 60% for component 1 and a little over 10% for component 2). In the second scree plot, the Eigenvalue tells us how much variance the Principal components have. We can see that component 1 has the largest value meaning it has the largest amount of variance which catches the most amount of information. Component 2 has the second largest Eigenvalue which is also important to note. After these two components, we can see from both graphs that the amount of additional variance explained by each component decreases considerably. This suggests decreasing gain from including additional components. For this reason, the first two components will be particularly important for our PCA.
 
 ### Loading/biplot
 
@@ -827,12 +808,27 @@ Come up with at least one other question that could be answered by your data usi
 
 Note, for this question, corruption rates are determined by how corrupt people believe the public sector is on a scale of 1-100?
 
+### Data Preprocessing
+
+```{r}
+# preprocess the data 
+gap_lr <- gap_clean|>
+  drop_na(freedom_status)|>
+    mutate(freedom_status = case_match(
+    freedom_status,
+    "PF" ~ "NF", # this is just for semantic sake (matches the proposed question)
+    .default = freedom_status  # Keeps all other values unchanged
+  ))|>
+  mutate(freedom_status=as.factor(freedom_status))
+
+```
+
 ### Model \[Single Variable Logistic Regression\]
 
 ```{r}
 #recipe
 log_rec<-
-  recipe(freedom_status~ gdp, data=gapminder) # CHANGE TO TRAIN DATA
+  recipe(freedom_status~ corruption_index, data=gap_lr) # CHANGE TO TRAIN DATA
 
 #setting engine
 logit_mod <-
@@ -849,7 +845,7 @@ glm_workflow <-
 # fitting model
 free_fit <-
   glm_workflow |>
-  fit(data = gapminder) # CHANGE TO TRAIN DATA
+  fit(data = gap_lr) # CHANGE TO TRAIN DATA
 
 ```
 
@@ -859,7 +855,7 @@ free_fit <-
 
 ```{r}
 # GRAPH
-gap_bin <- gapminder |> # CHANGE TO TRAIN DATA
+gap_bin <- gap_lr |> # CHANGE TO TRAIN DATA
   mutate(bin_freedom=if_else(freedom_status=="F",1,0))
 
 ggplot(gap_bin, aes(x = corruption_index, y = bin_freedom)) + 
@@ -884,15 +880,15 @@ ggplot(gap_bin, aes(x = corruption_index, y = bin_freedom)) +
 tidy(free_fit) 
 
 # Accuracy
-test_results <- augment(free_fit, new_data = FullData_2025_test) # CHANGE TO TEST DATA
+test_results <- augment(free_fit, new_data = gap_lr) # CHANGE TO TEST DATA
 
 test_metric<-test_results|>
-  accuracy(truth = Democracy, estimate = .pred_class)
+  accuracy(truth = freedom_status, estimate = .pred_class)
 test_metric
 
 # CV for Overfitting
 set.seed(2005)
-folds <- vfold_cv(FullData_2025_train, v = 5) #TRAIN
+folds <- vfold_cv(gap_lr, v = 5) #TRAIN
 class_met=metric_set(accuracy)
 
 glm_free_cv <- 
@@ -903,9 +899,11 @@ glm_free_cv <-
 cv_metrics<-collect_metrics(glm_free_cv)
 cv_metrics
 
+
+
 # ROC & AUC
-autoplot(roc_curve(test_results, truth = freedom_status, `.pred_No`)) # ROC Graph
-roc_auc(test_results, truth = freedom_status, `.pred_No`) # AUC 
+autoplot(roc_curve(test_results, truth = freedom_status, `.pred_F`)) # ROC Graph
+roc_auc(test_results, truth = freedom_status, `.pred_F`) # AUC 
 ```
 
 ### Discussion
@@ -938,23 +936,15 @@ This is a space for additional EDA that is related to your clustering/PCA or add
 
 ```{r}
 
-predictors <- c(colnames(gapminder|> # remove Categorical predictors for logistic regression
+predictors <- c(colnames(gap_clean|> # remove Categorical predictors for logistic regression
            select(-geo, -name, -world_4region,-landlocked, -sexual_harassment,-income_level,-female_hos, -democracy)))
-
-# preprocess the data 
-gap <- gapminder|>
-  drop_na(freedom_status)|>
-    mutate(freedom_status = case_match(
-    freedom_status,
-    "PF" ~ "NF", # this is just for semantic sake (matches the proposed question)
-    .default = freedom_status  # Keeps all other values unchanged
-  ))
+predictors
 ```
 
 ```{r}
 
 #Side by side boxplots
-gap |>
+gap_lr |>
   select(freedom_status, all_of(predictors[1:6])) |>
   pivot_longer(
     cols = -freedom_status,
@@ -975,7 +965,7 @@ gap |>
 
 ```{r}
 #Side by side boxplots
-gap |>
+gap_lr |>
   select(freedom_status, all_of(predictors[7:12])) |>
   pivot_longer(
     cols = -freedom_status,
@@ -992,10 +982,10 @@ gap |>
     y = "Predictor Value"
   ) 
 ```
-
 ```{r}
-gap |>
-  select(freedom_status, all_of(predictors[19:25])) |>
+#Side by side boxplots
+gap_lr |>
+  select(freedom_status, all_of(predictors[13:19])) |>
   pivot_longer(
     cols = -freedom_status,
     names_to = "Predictor",
@@ -1013,8 +1003,45 @@ gap |>
 ```
 
 ```{r}
+gap_lr |>
+  select(freedom_status, all_of(predictors[20:25])) |>
+  pivot_longer(
+    cols = -freedom_status,
+    names_to = "Predictor",
+    values_to = "Value"
+  ) |>
+  ggplot(aes(x = freedom_status, y = Value,
+             fill = freedom_status)) +
+  geom_boxplot() +
+  facet_wrap(~ Predictor, scales = "free_y") +
+  labs(
+    title = "Predictor Distributions by Freedom Status",
+    x = "Freedom Status",
+    y = "Predictor Value"
+  ) 
+```
+```{r}
+#Side by side boxplots
+gap_lr |>
+  select(freedom_status, all_of(predictors[26:31])) |>
+  pivot_longer(
+    cols = -freedom_status,
+    names_to = "Predictor",
+    values_to = "Value"
+  ) |>
+  ggplot(aes(x = freedom_status, y = Value,
+             fill = freedom_status)) +
+  geom_boxplot() +
+  facet_wrap(~ Predictor, scales = "free_y") +
+  labs(
+    title = "Predictor Distributions by Freedom Status",
+    x = "Freedom Status",
+    y = "Predictor Value"
+  ) 
+```
+```{r}
 # Closer look at corruption index vs Freedom status
-freedom_corruption_summary <- gap|>
+freedom_corruption_summary <- gap_lr|>
   group_by(freedom_status) |>
   summarize(avg_hdi = mean(corruption_index, na.rm=TRUE),
             sd_hdi = sd(corruption_index, na.rm=TRUE),
@@ -1027,7 +1054,7 @@ freedom_corruption_summary <- gap|>
 freedom_corruption_summary
 ```
 
-I will use `corruption_index` for the single variable models. The `corruption_index` variable separates the Completely free countries from the not completely Free countries better than the other variables. The median `corruption_index` is about 58 for completely free countries and about 31 for NOT completely free countries, and the two boxes barely overlap. There are a few outliers in the NF box for `corruption_index`, and we can note that the spread for the NF group is slightly smaller than that of the F group.Even with this, the other variables are harder to use. [FINISH THIS]
+I will use `corruption_index` for the single variable models. The `corruption_index` variable separates the Completely free countries from the not completely Free countries better than the other variables. The median `corruption_index` is about 58 for completely free countries and about 31 for NOT completely free countries, and the two boxes barely overlap. There are a few outliers in the NF box for `corruption_index`, and we can note that the spread for the NF group is slightly smaller than that of the F group.Even with this, the other variables are harder to use. 
 
 ## Conclusions and unanswered questions
 
