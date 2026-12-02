@@ -174,7 +174,7 @@ Choose between CV or a testing/training split for overfitting. Which one did you
 
 # SECTION 2: MIA
 
-## Regression model - Logistic Regression
+## Regression model - KNN Regression
 
 ### Which method are you using?
 
@@ -183,6 +183,10 @@ State which method you are using.
 ### Missing values drop
 
 Should you be dropping missing values for your technique? If so are there variables you should drop before dropping rows with missing values? Put the code and explanation here.
+
+Dropped values include energy_use_per_person, cell_phones, happiness, disaster_deaths_per_100k, geo, and name.
+
+geo and name were dropped because they are ID variables which are irrelevant for the results of the knn regression model. The other variables were dropped because they had about 50 or more missing values and so would not be strong factors in the model.
 
 ```{r}
 gap |>
@@ -261,16 +265,31 @@ knnreg_fit <-
 
 Which variables are in your final model/are the most important in your model? Any surprises? Any concerns?
 
-```{r}
-
-```
+There are no ways of knowing which are the most important variables when using a knn regression model.
 
 ### Check for overfitting
 
 Check for overfitting.
 
 ```{r}
+test_results <- augment(knnreg_fit, new_data = gap_knnreg) #change new_data to test set
 
+knn_metrics<-reg_metrics(test_results, truth = murder_rate, estimate = .pred)
+
+cv_k_5=cv_metrics_knnreg|>
+  filter(neighbors==3)
+combined_metrics <- knn_metrics |>
+  select(.metric, knn_estimate=.estimate) |>
+  left_join(
+    cv_k_5 |> select(.metric, cvknn_estimate = mean),
+    by = ".metric"
+  ) |>
+  rename(
+    `Best kNN` = knn_estimate,
+    `cv kNN`        = cvknn_estimate
+  )
+
+combined_metrics
 ```
 
 ### Evaluate model quality
@@ -278,7 +297,30 @@ Check for overfitting.
 Evaluate model quality
 
 ```{r}
+actual <- bone_density_test |> 
+  pull(bmd) 
+#pull is similar to select but elminates some of the stucture coming from selecting the column instead.
+predicted <- yhat_test
+tibble(actual, predicted)
+testing_metrics=tibble(actual, predicted)|>
+  summarise(
+    mse  = mean((actual - .pred)^2),
+    rmse = sqrt(mse),
+    mad  = mean(abs(actual - .pred))
+  )
+testing_metrics
 
+#pull is similar to select but eliminates some of the structure coming from selecting the column instead.
+actual <- bone_density_train |> 
+  pull(bmd) 
+predicted <- yhat_train
+training_metrics=tibble(actual, predicted) |>
+  summarise(
+    mse  = mean((actual - .pred)^2),
+    rmse = sqrt(mse),
+    mad  = mean(abs(actual - .pred))
+  )
+training_metrics
 ```
 
 ## Classification model - Random Forest
@@ -290,6 +332,10 @@ State which method you are using.
 ### Missing values drop
 
 Should you be dropping missing values for your technique? If so are there variables you should drop before dropping rows with missing values? Put the code and explanation here.
+
+Dropped values include energy_use_per_person, cell_phones, happiness, disaster_deaths_per_100k, geo, and name.
+
+geo and name were dropped because they are ID variables which are irrelevant for the results of the knn regression model. The other variables were dropped because they had about 50 or more missing values and so would not be strong factors in the model.
 
 ```{r}
 gap |>
@@ -305,20 +351,24 @@ gap_rf <- gap |>
 Make your classification model. Tune or feature select as suitable for your model.
 
 ```{r}
+#Random Forest Recipe
 rf_recipe=recipe(sexual_harassment ~ ., data = gap_rf) |>
   step_novel(all_nominal_predictors()) |>
   step_dummy(all_nominal_predictors()) |>
   step_zv(all_predictors()) |>
   step_normalize(all_numeric_predictors())
 
+#Specification
 rf_spec <- rand_forest() |>
   set_mode("classification")|>
-  set_engine("ranger",importance = "impurity") #Impurity here is sum of squares residual
+  set_engine("ranger",importance = "impurity")
 
+#Workflow
 rf_workflow <- workflow() |>
   add_recipe(rf_recipe) |>
   add_model(rf_spec)
 
+#Model fit
 rf_fit=rf_workflow |>
   fit(data = gap_rf)
 ```
