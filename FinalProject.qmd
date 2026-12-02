@@ -289,7 +289,7 @@ Im going to go with cross validation since my dataset is not large so it would n
 
 # SECTION 2: MIA
 
-## Regression model - Logistic Regression
+## Regression model - KNN Regression
 
 ### Which method are you using?
 
@@ -299,6 +299,10 @@ State which method you are using.
 
 Should you be dropping missing values for your technique? If so are there variables you should drop before dropping rows with missing values? Put the code and explanation here.
 
+Dropped values include energy_use_per_person, cell_phones, happiness, disaster_deaths_per_100k, geo, and name.
+
+geo and name were dropped because they are ID variables which are irrelevant for the results of the knn regression model. The other variables were dropped because they had about 50 or more missing values and so would not be strong factors in the model.
+
 ```{r}
 gap |>
   summarise(across(everything(), ~ sum(is.na(.x))))
@@ -307,6 +311,24 @@ gap_knnreg <- gap |>
   select(-c(energy_use_per_person, cell_phones, happiness, disaster_deaths_per_100k, geo, name)) |> 
   drop_na()
 
+```
+
+```{r}
+#REMOVE LATER
+#TEST TRAIN SPLIT
+
+set.seed(2005)
+knnreg_parts <- gap_knnreg |> 
+  initial_split(prop = 0.8) #making split
+
+knnreg_train <- knnreg_parts |>
+  training() #getting training data
+
+knnreg_test <- knnreg_parts |>
+  testing() #getting testing data
+
+list(knnreg_train, knnreg_test) |>
+  map_int(nrow) #checking sizes could do seperately and avoid list
 ```
 
 ### Making model
@@ -367,7 +389,7 @@ knnreg_best_wf<-workflow()|>
 
 # Fit the final model
 knnreg_fit <- 
-  knnreg_best_wf |> 
+  knnreg_best_wf |>
   fit(data = gap_knnreg)
 
 ```
@@ -376,16 +398,31 @@ knnreg_fit <-
 
 Which variables are in your final model/are the most important in your model? Any surprises? Any concerns?
 
-```{r}
-
-```
+There are no ways of knowing which are the most important variables when using a knn regression model.
 
 ### Check for overfitting
 
 Check for overfitting.
 
 ```{r}
+test_results <- augment(knnreg_fit, new_data = knnreg_train)
 
+knn_metrics<-reg_metrics(test_results, truth = murder_rate, estimate = .pred)
+
+cv_k_5=cv_metrics_knnreg|>
+  filter(neighbors==3)
+combined_metrics <- knn_metrics |>
+  select(.metric, knn_estimate=.estimate) |>
+  left_join(
+    cv_k_5 |> select(.metric, cvknn_estimate = mean),
+    by = ".metric"
+  ) |>
+  rename(
+    `Best kNN` = knn_estimate,
+    `cv kNN`        = cvknn_estimate
+  )
+
+combined_metrics
 ```
 
 ### Evaluate model quality
@@ -393,7 +430,7 @@ Check for overfitting.
 Evaluate model quality
 
 ```{r}
-
+knn_metrics
 ```
 
 ## Classification model - Random Forest
@@ -406,6 +443,10 @@ State which method you are using.
 
 Should you be dropping missing values for your technique? If so are there variables you should drop before dropping rows with missing values? Put the code and explanation here.
 
+Dropped values include energy_use_per_person, cell_phones, happiness, disaster_deaths_per_100k, geo, and name.
+
+geo and name were dropped because they are ID variables which are irrelevant for the results of the knn regression model. The other variables were dropped because they had about 50 or more missing values and so would not be strong factors in the model.
+
 ```{r}
 gap |>
   summarise(across(everything(), ~ sum(is.na(.x))))
@@ -415,17 +456,42 @@ gap_rf <- gap |>
   drop_na()
 ```
 
+```{r}
+#REMOVE LATER
+#TEST TRAIN SPLIT
+
+set.seed(2005)
+rf_parts <- gap_rf |> 
+  initial_split(prop = 0.8) #making split
+
+rf_train <- rf_parts |>
+  training() #getting training data
+
+rf_test <- rf_parts |>
+  testing() #getting testing data
+
+list(rf_train, rf_test) |>
+  map_int(nrow) #checking sizes could do seperately and avoid list
+```
+
 ### Making model
 
 Make your classification model. Tune or feature select as suitable for your model.
 
 ```{r}
+#Random Forest Recipe
 rf_recipe=recipe(sexual_harassment ~ ., data = gap_rf) |>
   step_novel(all_nominal_predictors()) |>
   step_dummy(all_nominal_predictors()) |>
   step_zv(all_predictors()) |>
   step_normalize(all_numeric_predictors())
 
+#Specification
+rf_spec <- rand_forest() |>
+  set_mode("classification")|>
+  set_engine("ranger",importance = "impurity")
+
+#Workflow
 rf_spec <- rand_forest() |>
   set_mode("classification")|>
   set_engine("ranger",importance = "impurity") #Impurity here is sum of squares residual
@@ -434,8 +500,10 @@ rf_workflow <- workflow() |>
   add_recipe(rf_recipe) |>
   add_model(rf_spec)
 
+#Model fit
 rf_fit=rf_workflow |>
   fit(data = gap_rf)
+
 ```
 
 ### Which variables
@@ -503,8 +571,6 @@ Should you be dropping missing values for your technique? If so are there variab
 
 *Explanation:* For Kmeans it is best to drop missing values. We should remove any variables PRIOR to dropping missing values so we do not remove additional rows. We are planning on removing categorical variables for Kmeans clustering.
 
-*Explanation:* For Kmeans it is best to drop missing values. We should remove any variables PRIOR to dropping missing values so we do not remove additional rows. We are planning on removing categorical variables for Kmeans clustering.
-
 ```{r}
 
 
@@ -513,7 +579,6 @@ gapminderCluster <- gapminder|>
     drop_na() # Drop missing values
 
 ```
-
 
 ### Will you use categorical variables in your clusters?
 
@@ -530,27 +595,16 @@ gap_clust <-gapminder|>
 
 ### Making clusters
 
+No, we will not be using categorical variables in our clusters. This is because calculating clusters requires calculating the euclidean distance between *numerical* points. Trying to calculate distance averages on categorical variables is not possible without changing the data (which is something we are not familiar with).
+
 ```{r}
-#Peform k-means clustering
-
-set.seed(123)
-kmeans4_spec<- k_means(num_clusters = 4) |>
-  set_engine("stats")
-
-kmeans4_rec<- recipe(~., data=gapminderCluster)
-
-kmeans4_wf<-workflow()|>
-  add_recipe(kmeans4_rec)|>
-  add_model(kmeans4_spec)
-
-kmeans4_fit <-kmeans4_wf|>
-  fit(data = gapminder_train)
-
-#need to figure out how to combine.
-kmeans4_fit|>sse_within_total(gapminderCluster)
-kmeans4_fit|>silhouette_avg(gapminderCluster)
+# Processing the data
+gap_clust <-gapminder|>
+  select(-geo, -world_4region,-landlocked,-freedom_status,-sexual_harassment,-income_level,-female_hos)|>
+  drop_na()
 ```
 
+### Making clusters
 
 Make your clusters. Tune for how many clusters as part of the process.
 
@@ -606,6 +660,7 @@ ggplot(mapping=aes(x=num_clusters, y=.estimate)) +
 
 *Note:* From the graph we can see that there is not necessarily a strong "elbow" point. The closest number of clusters that illustrate this dip is 5, so we will use this value for our best cluster number. 
 
+
 ### Cluster quality
 
 Evaluate cluster metrics on your final clusters.
@@ -641,6 +696,7 @@ dem_results|>
        fill="Cluster", 
        title="Cluster Assignments for Democracy Variable")
 ```
+
 *Discussion:* From the graph, we can see that our hold out variable, `Democracy`, matched the clusters fairly well. We can see that the best performing clusters were `cluster_1`, `cluster_3`, and `cluster_4` which successfully clustered data matching Countries with democracy along with `cluster_5` which was successful in clustering countries with no democracy. The only standout cluster is `cluster_2` which has some overlap in clustering countries with and without democracies. We will make note of the number of observations from each group, however, as there are many more countries observed with democracy compared to countries without democracy which can influence classification. Overall the graph shows that the model has relatively strong alignment with classifying our holdout variable. 
 
 ### PCA
@@ -745,6 +801,7 @@ tidied_pca |>
   theme(
     axis.text = element_text(size = 7) )
 ```
+
 [FINISH THIS]
 
 ### Compare to clusters
@@ -759,17 +816,19 @@ gap_pca|>
        y="Component 2",
        title= "Cluster Graph with PCA Components")
 ```
+
 [FINISH THIS]
 
 ## Your question
 
 Come up with at least one other question that could be answered by your data using a machine learning technique(not just a visualization/statistics). You may use any technique you did not use in the previous parts of the project and are welcome to choose to learn a new machine learning technique that we did not cover in class. Explain what the results mean, evaluate the performance quality of whatever technique you used, and what questions you have about the data from the results.
 
-**QUESTION:** Can we determine if a country is *completely* free or not free based on the corruption rates? 
+**QUESTION:** Can we determine if a country is *completely* free or not free based on the corruption rates?
 
-Note, for this question, corruption rates are determined by how corrupt people believe the public sector is on a scale of 1-100? 
+Note, for this question, corruption rates are determined by how corrupt people believe the public sector is on a scale of 1-100?
 
-### Model [Single Variable Logistic Regression]
+### Model \[Single Variable Logistic Regression\]
+
 ```{r}
 #recipe
 log_rec<-
@@ -795,6 +854,7 @@ free_fit <-
 ```
 
 ### Equation and Graph of model
+
 *Equation:* $log(\frac{\hat{p}}{1-\hat{p}})=-10.09596+13.37363x_{HDI}$
 
 ```{r}
@@ -818,6 +878,7 @@ ggplot(gap_bin, aes(x = corruption_index, y = bin_freedom)) +
 ```
 
 ### Model Evaluation
+
 ```{r}
 # p-value
 tidy(free_fit) 
@@ -848,8 +909,9 @@ roc_auc(test_results, truth = freedom_status, `.pred_No`) # AUC
 ```
 
 ### Discussion
- [Explain what the results mean, evaluate the performance quality of whatever technique you used, and what questions you have about the data from the results.]
- 
+
+\[Explain what the results mean, evaluate the performance quality of whatever technique you used, and what questions you have about the data from the results.\]
+
 **ANSWER TO ORIGINAL QUESTION:**
 
 ## Additional EDA
@@ -909,6 +971,8 @@ gap |>
     y = "Predictor Value"
   ) 
 ```
+
+
 ```{r}
 #Side by side boxplots
 gap |>
@@ -928,47 +992,10 @@ gap |>
     y = "Predictor Value"
   ) 
 ```
-```{r}
-#Side by side boxplots
-gap |>
-  select(freedom_status, all_of(predictors[13:18])) |>
-  pivot_longer(
-    cols = -freedom_status,
-    names_to = "Predictor",
-    values_to = "Value"
-  ) |>
-  ggplot(aes(x = freedom_status, y = Value,
-             fill = freedom_status)) +
-  geom_boxplot() +
-  facet_wrap(~ Predictor, scales = "free_y") +
-  labs(
-    title = "Predictor Distributions by Freedom Status",
-    x = "Freedom Status",
-    y = "Predictor Value"
-  ) 
-```
 
 ```{r}
 gap |>
   select(freedom_status, all_of(predictors[19:25])) |>
-  pivot_longer(
-    cols = -freedom_status,
-    names_to = "Predictor",
-    values_to = "Value"
-  ) |>
-  ggplot(aes(x = freedom_status, y = Value,
-             fill = freedom_status)) +
-  geom_boxplot() +
-  facet_wrap(~ Predictor, scales = "free_y") +
-  labs(
-    title = "Predictor Distributions by Freedom Status",
-    x = "Freedom Status",
-    y = "Predictor Value"
-  ) 
-```
-```{r}
-gap |>
-  select(freedom_status, all_of(predictors[26:31])) |>
   pivot_longer(
     cols = -freedom_status,
     names_to = "Predictor",
