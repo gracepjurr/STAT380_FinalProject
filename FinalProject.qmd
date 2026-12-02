@@ -242,7 +242,7 @@ State which method you are using.
 
 State which categorical variable you will use as a hold out.
 
-**sexual_harassment** - "Is there legal protection against sexual harassment in employment in the country?"
+**democracy** - "Derived  variable from EIU democracy variable, yes if score is 60 and above (6 and above original scale)"
 
 ### Missing values drop
 
@@ -250,69 +250,230 @@ Should you be dropping missing values for your technique? If so are there variab
 
 *Explanation:* For Kmeans it is best to drop missing values. We should remove any variables PRIOR to dropping missing values so we do not remove additional rows. We are planning on removing categorical variables for Kmeans clustering.  
 
-```{r}
-
-
-gapminderCluster <- gapminder|>
-  select()|> # Remove categorical vars
-    drop_na() # Drop missing values
-
-```
-
-
 ### Will you use categorical variables in your clusters?
 
 Will you use categorical variables in your clusters? If so how will you deal with them and where did you get that information from? If not, why not?
 
-### Making clusters
+No, we will not be using categorical variables in our clusters. This is because calculating clusters requires calculating the euclidean distance between *numerical* points. Trying to calculate distance averages on categorical variables is not possible without changing the data (which is something we are not familiar with).  
 
 ```{r}
-#Peform k-means clustering
-
-set.seed(123)
-kmeans4_spec<- k_means(num_clusters = 4) |>
-  set_engine("stats")
-
-kmeans4_rec<- recipe(~., data=gapminderCluster)
-
-kmeans4_wf<-workflow()|>
-  add_recipe(kmeans4_rec)|>
-  add_model(kmeans4_spec)
-
-kmeans4_fit <-kmeans4_wf|>
-  fit(data = gapminder_train)
-
-#need to figure out how to combine.
-kmeans4_fit|>sse_within_total(gapminderCluster)
-kmeans4_fit|>silhouette_avg(gapminderCluster)
+# Processing the data
+gap_clust <-gapminder|>
+  select(-geo, -world_4region,-landlocked,-freedom_status,-sexual_harassment,-income_level,-female_hos)|>
+  drop_na()
 ```
 
 
+### Making clusters
+
 Make your clusters. Tune for how many clusters as part of the process.
+
+```{r}
+
+#Perform k-means clustering
+
+set.seed(123)
+kmeans_spec<- k_means(num_clusters = tune()) |>
+  set_engine("stats")
+
+kmeans_rec<- recipe(~., data=gap_clust)|>
+  update_role(name, democracy, new_role = "id") |>
+  step_normalize(all_numeric_predictors())
+
+kmeans_wf<-workflow()|>
+  add_recipe(kmeans_rec)|>
+  add_model(kmeans_spec)
+
+cluster_grid <- tibble(num_clusters = 2:9)
+
+#this is a work around to avoid having to split the fake data to tune
+full_data_resample <- rsample::apparent(gap_clust) 
+
+kmeans_tuned <- tune_cluster(
+  kmeans_wf,
+  resamples=full_data_resample,
+  grid = cluster_grid,
+  metrics = cluster_metric_set(sse_within_total)
+  ) 
+
+assignments <- map_dfr(2:9, \(k) {
+  kmeans_wf |>
+    finalize_workflow(tibble(num_clusters = k)) |>
+    fit(data = full) |>
+    augment(new_data = gap_clust) |>
+    mutate(k = k)
+})
+assignments
+
+```
+
+```{r}
+# Best Cluster Number
+plot_data <- collect_metrics(kmeans_tuned, summarize = FALSE)
+plot_data
+plot_data|>
+ggplot(mapping=aes(x=num_clusters, y=.estimate)) +
+  geom_line() +
+  geom_point()+
+   scale_x_continuous(breaks = seq(from = 1, to = 9, by = 1)) 
+```
+
+*Note:* From the graph we can see that there is not necessarily a strong "elbow" point. The closest number of clusters that illustrate this dip is 5, so we will use this value for our best cluster number. 
 
 ### Cluster quality
 
 Evaluate cluster metrics on your final clusters.
 
+```{r}
+set.seed(123)
+kmeans_spec<- k_means(num_clusters = 5) |>
+  set_engine("stats")
+
+final_kmeans_wf<-workflow()|>
+  add_recipe(kmeans_rec)|>
+  add_model(kmeans_spec)
+
+kmeans_fit <-final_kmeans_wf|>
+  fit(data = gap_clust)
+
+kmeans_fit|>sse_within_total(gap_clust)
+kmeans_fit|>silhouette_avg(gap_clust)
+```
+When we compare the `sse_within_total`, we can see that total sum of square errors within the clusters for 5 clusters is 236.9492, compared to 183.761 for 7 clusters. This is notable since the lower `sse_within_total` indicates the clusters are more compact together (data more tightly surrounds the centroid of the cluster). While this is an interesting note to make, this does not automatically mean cluster cohesion is better. In fact, we can further verify the performance of 5 clusters against 7 clusters (the next steepest slope in the above graph) using the `silhouette_avg` calculated above. We can see that the average silhouette score for 5 clusters is 0.2245215, compared to 0.197595 for 7 clusters. This indicates that the 5 cluster solution produces better defined clusters even with less tightly grouped clusters. This ultimately supports our original selection of 5 clusters. 
+
 ### Check against hold out categorical variable
 
 Did the clusters match your hold out categorical variable. Make a graph that shows the relationship and discuss.
+
+```{r}
+#need to figure out how to combine.
+dem_results<-augment(kmeans_fit, gap_clust)
+dem_results|> 
+  ggplot(mapping=aes(x=democracy, fill=.pred_cluster))+
+  geom_bar()+
+  labs(x="Democracy", 
+       fill="Cluster", 
+       title="Cluster Assignments for Democracy Variable")
+```
+*Discussion:* From the graph, we can see that our hold out variable, `Democracy`, matched the clusters fairly well. We can see that the best performing clusters were `cluster_1`, `cluster_3`, and `cluster_4` which successfully clustered data matching Countries with democracy along with `cluster_5` which was successful in clustering countries with no democracy. The only standout cluster is `cluster_2` which has some overlap in clustering countries with and without democracies. We will make note of the number of observations from each group, however, as there are many more countries observed with democracy compared to countries without democracy which can influence classification. Overall the graph shows that the model has relatively strong alignment with classifying our holdout variable. 
 
 ### PCA
 
 Perform PCA on your quantitative variables.
 
+```{r}
+gap_rec <- recipe(~., data = dem_results) |>
+   update_role(.pred_cluster, name, democracy, new_role = "id") |>
+  step_normalize(all_numeric_predictors()) |>
+  step_pca(all_predictors()) 
+#Note this sets up both analysis and data transform. It does not actually run the analysis
+
+gap_prep <- prep(gap_rec) #This runs the analysis
+
+gap_pca <- gap_prep |>
+  bake(new_data = dem_results)
+
+head(gap_pca)
+```
+
 ### Which components?
 
 Which components would you use of your PCA?
+
+```{r}
+var=tidy(gap_prep, 2, type="variance")
+var
+percent_var=var|>filter(terms=="percent variance")
+percent_var
+
+# Percent of Explained Variation Scree Plot
+ggplot(percent_var, aes(x = component, y = value)) +
+  geom_col()+
+  geom_line() + 
+  geom_point(size=2)+
+  scale_x_continuous(breaks=c(1,2))+
+  labs(x="PCA component", y="Percent variation", title="Scree Plot of Explained Variation" )
+
+# Eigenvalue/ Variance Scree Plot
+eigenvalues=var|>filter(terms=="variance")
+
+ggplot(eigenvalues, aes(x = component, y = value)) +
+  geom_col()+
+  geom_line() + 
+  geom_point(size=4)+
+  scale_x_continuous(breaks=c(1,2))+
+  labs(x="PCA component", y="Eigenvalue", title="Scree Plot of PCA Eigenvalues" )
+```
+
+From the above scree plots, we can see that component 1 and 2 explain a little over 60% of variation (about 52% for component 1 and 13% for component 2). In the second scree plot, the Eigenvalue tells us how much variance the Principal components have. We can see that component 1 has the largest value meaning it has the largest amount of variance which catches the most amount of information. Component 2 has the second largest Eigenvalue which is also important to note. After these two components, we can see from both graphs that the amount of additional variance explained by each component decreases considerably. This suggests decreasing gain from including additional components. For this reason, the first two components will be particularly important for our PCA.
 
 ### Loading/biplot
 
 Make a loading plot/biplot for the first two components. You may additionally want to make a bar chart of the coefficients. What does this tell you about the PCA components and your variables?
 
+```{r}
+tidied_pca <- tidy(gap_prep, 2)
+
+# bigplot
+pca_loadings <- tidied_pca 
+
+# Reshape loadings to wide format: one row per variable, columns PC1/PC2
+loadings_wide <-tidied_pca |>
+  tidyr::pivot_wider(names_from = component, values_from = value)
+
+# Scale the loading arrows so they're visible alongside the scores
+#    (loadings are unit-scale; scores can span a much larger range)
+scale_factor <- min(
+  (max( gap_pca$PC1) - min( gap_pca$PC1)) / (max(loadings_wide$PC1) - min(loadings_wide$PC1)),
+  (max( gap_pca$PC2) - min( gap_pca$PC2)) / (max(loadings_wide$PC2) - min(loadings_wide$PC2))
+) * 0.8  # shrink slightly so arrows don't overshoot the point cloud
+
+loadings_scaled <- loadings_wide |>
+  mutate(PC1_s = PC1 * scale_factor,
+         PC2_s = PC2 * scale_factor)
+
+# Plot with ggplot2
+ggplot() +
+  # Observation scores
+  geom_point(data =  gap_pca, aes(x = PC1, y = PC2), alpha = 0.6) +
+  # Loading arrows
+  geom_segment(data = loadings_scaled,
+               aes(x = 0, y = 0, xend = PC1_s, yend = PC2_s),
+               arrow = arrow(length = unit(0.2, "cm")), color = "red") +
+  # Loading labels
+  geom_text(data = loadings_scaled,
+            aes(x = PC1_s, y = PC2_s, label = terms),
+            color = "red", vjust = 1.1) +
+  theme_minimal() +
+  labs(x = "PC1", y = "PC2", title = "PCA Biplot")
+
+
+# Bar Chart of Coefficients
+tidied_pca |>
+  mutate(component = fct_inorder(component)) |>
+  filter(component=="PC1"|component=="PC2")|> #just graphing first two
+  ggplot(aes(value, terms, fill = terms)) +
+  geom_col(show.legend = FALSE) +
+  facet_wrap(~component) +
+  labs(y = NULL)+ 
+  theme(
+    axis.text = element_text(size = 7) )
+```
+[FINISH THIS]
+
 ### Compare to clusters
 
 Make a graph of your clusters, your hold out category, and the first two components of your PCA. What does this tell you about your clusters?
+
+```{r}
+gap_pca|>
+  ggplot(mapping=aes(x=PC1, y=PC2, color=.pred_cluster, shape=democracy))+
+  geom_point()+
+  labs(x="Component 1", 
+       y="Component 2",
+       title= "Cluster Graph with PCA Components")
+```
+[FINISH THIS]
 
 ## Your question
 
