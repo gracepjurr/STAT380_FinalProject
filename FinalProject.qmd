@@ -160,6 +160,113 @@ gap |>
   labs(title = "Energy use per person", x = "Energy use", y = "Count")
 ```
 
+```{r}
+# Logging the variables (for discl doc L7 code)
+gap <- gap |>
+  mutate(log_gdp = log10(gdp),
+         log_population = log10(population),
+         log_daily_income = log10(daily_income),
+         log_cell_phones = log10(cell_phones),
+         log_health_spending = log10(health_spending_per_person),
+         log_murder_rate = log10(murder_rate),
+         log_co2 = log10(co2_per_capita),
+         log_disaster_deaths = log10(disaster_deaths_per_100k),
+         log_energy_use = log10(energy_use_per_person)) |>
+  select(-gdp, -population, -daily_income, -cell_phones,
+         -health_spending_per_person, -murder_rate, -co2_per_capita,
+         -disaster_deaths_per_100k, -energy_use_per_person)
+
+glimpse(gap)
+```
+
+```{r}
+# graphs of the variables after being logged( discl doc(claude: prompt "how to find variables to log ))
+gap |>
+  ggplot(mapping = aes(x = log_gdp)) +
+  geom_histogram() +
+  labs(title = "Logged GDP per capita", x = "Log10(GDP per capita)", y = "Count")
+
+gap |>
+  ggplot(mapping = aes(x = log_population)) +
+  geom_histogram() +
+  labs(title = "Logged population", x = "Log10(population)", y = "Count")
+
+gap |>
+  ggplot(mapping = aes(x = log_daily_income)) +
+  geom_histogram() +
+  labs(title = "Logged daily income", x = "Log10(daily income)", y = "Count")
+
+gap |>
+  ggplot(mapping = aes(x = log_cell_phones)) +
+  geom_histogram() +
+  labs(title = "Logged cell phones", x = "Log10(cell phones)", y = "Count")
+
+gap |>
+  ggplot(mapping = aes(x = log_health_spending)) +
+  geom_histogram() +
+  labs(title = "Logged health spending", x = "Log10(health spending)", y = "Count")
+
+gap |>
+  ggplot(mapping = aes(x = log_murder_rate)) +
+  geom_histogram() +
+  labs(title = "Logged murder rate", x = "Log10(murder rate)", y = "Count")
+
+gap |>
+  ggplot(mapping = aes(x = log_co2)) +
+  geom_histogram() +
+  labs(title = "Logged CO2 per capita", x = "Log10(CO2 per capita)", y = "Count")
+
+gap |>
+  ggplot(mapping = aes(x = log_disaster_deaths)) +
+  geom_histogram() +
+  labs(title = "Logged disaster deaths", x = "Log10(deaths per 100,000)", y = "Count")
+
+gap |>
+  ggplot(mapping = aes(x = log_energy_use)) +
+  geom_histogram() +
+  labs(title = "Logged energy use", x = "Log10(energy use)", y = "Count")
+```
+
+Based on the graphs a few variables should be logged and these include: Population. gdp, daily_income, cell_phones, disaster_deaths_per_100k, energy_use_per_person, health_spending_per_person, murder_rate, c02_per_capita, traffic_deaths, poverty
+
+In the previous projects we logged c02, poverty and traffic deaths
+
+```{r}
+# creating a new data set
+# 1. keep only real countries
+gap_clean <- gapminder |>
+  filter(!is.na(name))
+
+# 2. fix units: disaster deaths as a rate per 100,000 people
+gap_clean <- gap_clean |>
+  mutate(disaster_deaths_per_100k = natural_disaster_deaths / population * 100000) |>
+  select(-natural_disaster_deaths)
+
+# 3. log the variables based on the graphs, then drop the unlogged versions
+gap_clean <- gap_clean |>
+  mutate(log_population = log10(population),
+         log_gdp = log10(gdp),
+         log_daily_income = log10(daily_income),
+         log_cell_phones = log10(cell_phones),
+         log_disaster_deaths = log10(disaster_deaths_per_100k),
+         log_energy_use = log10(energy_use_per_person),
+         log_health_spending = log10(health_spending_per_person),
+         log_murder_rate = log10(murder_rate),
+         log_co2 = log10(co2_per_capita),
+         log_traffic_deaths = log10(traffic_deaths),
+         log_poverty_rate = log10(poverty_rate)) |>
+  select(-population, -gdp, -daily_income, -cell_phones,
+         -disaster_deaths_per_100k, -energy_use_per_person,
+         -health_spending_per_person, -murder_rate, -co2_per_capita,
+         -traffic_deaths, -poverty_rate)
+
+glimpse(gap_clean)
+```
+
+```{r}
+
+```
+
 ### More EDA (optional)
 
 This is an optional ungraded area for any extra EDA you would like to do now, like checking variables vs. predictors
@@ -171,6 +278,13 @@ This is an optional ungraded area for any extra EDA you would like to do now, li
 ## CV or testing/training for overfitting
 
 Choose between CV or a testing/training split for overfitting. Which one did you pick and why? If doing a training/testing split, do it here.
+
+Im going to go with cross validation since my dataset is not large so it would not take too long computing . After removing variables with lots of missing data, I have 125 countries. A testing/ training split would leave me with only 25 countries in the test set. CV would test the model on everyy country across 5 fold so the results are more stable
+
+```{r}
+
+
+```
 
 # SECTION 2: MIA
 
@@ -258,7 +372,7 @@ knnreg_best_wf<-workflow()|>
 
 # Fit the final model
 knnreg_fit <- 
-  knnreg_best_wf |> 
+  knnreg_best_wf |>
   fit(data = gap_knnreg)
 
 ```
@@ -336,7 +450,6 @@ gap |>
 gap_rf <- gap |> 
   select(-c(energy_use_per_person, cell_phones, happiness, disaster_deaths_per_100k, geo, name)) |> 
   drop_na()
-
 ```
 
 ### Making model
@@ -472,15 +585,6 @@ Should you be dropping missing values for your technique? If so are there variab
 
 *Explanation:* For Kmeans it is best to drop missing values. We should remove any variables PRIOR to dropping missing values so we do not remove additional rows. We are planning on removing categorical variables for Kmeans clustering.
 
-```{r}
-
-
-gapminderCluster <- gapminder|>
-  select()|> # Remove categorical vars
-    drop_na() # Drop missing values
-
-```
-
 ### Will you use categorical variables in your clusters?
 
 Will you use categorical variables in your clusters? If so how will you deal with them and where did you get that information from? If not, why not?
@@ -489,7 +593,7 @@ No, we will not be using categorical variables in our clusters. This is because 
 
 ```{r}
 # Processing the data
-gap_clust <-gapminder|>
+gap_clust <-gap_clean|>
   select(-geo, -world_4region,-landlocked,-freedom_status,-sexual_harassment,-income_level,-female_hos)|>
   drop_na()
 ```
@@ -502,7 +606,7 @@ Make your clusters. Tune for how many clusters as part of the process.
 
 #Perform k-means clustering
 
-set.seed(123)
+set.seed(2005)
 kmeans_spec<- k_means(num_clusters = tune()) |>
   set_engine("stats")
 
@@ -529,7 +633,7 @@ kmeans_tuned <- tune_cluster(
 assignments <- map_dfr(2:9, \(k) {
   kmeans_wf |>
     finalize_workflow(tibble(num_clusters = k)) |>
-    fit(data = full) |>
+    fit(data = gap_clust) |>
     augment(new_data = gap_clust) |>
     mutate(k = k)
 })
@@ -548,15 +652,15 @@ ggplot(mapping=aes(x=num_clusters, y=.estimate)) +
    scale_x_continuous(breaks = seq(from = 1, to = 9, by = 1)) 
 ```
 
-*Note:* From the graph we can see that there is not necessarily a strong "elbow" point. The closest number of clusters that illustrate this dip is 5, so we will use this value for our best cluster number.
+*Note:* From the graph we can see that there is not necessarily a strong "elbow" point. The closest number of clusters that illustrate this dip is 6, so we will use this value for our best cluster number.
 
 ### Cluster quality
 
 Evaluate cluster metrics on your final clusters.
 
 ```{r}
-set.seed(123)
-kmeans_spec<- k_means(num_clusters = 5) |>
+set.seed(2005)
+kmeans_spec<- k_means(num_clusters = 6) |>
   set_engine("stats")
 
 final_kmeans_wf<-workflow()|>
@@ -570,7 +674,7 @@ kmeans_fit|>sse_within_total(gap_clust)
 kmeans_fit|>silhouette_avg(gap_clust)
 ```
 
-When we compare the `sse_within_total`, we can see that total sum of square errors within the clusters for 5 clusters is 236.9492, compared to 183.761 for 7 clusters. This is notable since the lower `sse_within_total` indicates the clusters are more compact together (data more tightly surrounds the centroid of the cluster). While this is an interesting note to make, this does not automatically mean cluster cohesion is better. In fact, we can further verify the performance of 5 clusters against 7 clusters (the next steepest slope in the above graph) using the `silhouette_avg` calculated above. We can see that the average silhouette score for 5 clusters is 0.2245215, compared to 0.197595 for 7 clusters. This indicates that the 5 cluster solution produces better defined clusters even with less tightly grouped clusters. This ultimately supports our original selection of 5 clusters.
+When we compare the `sse_within_total`, we can see that total sum of square errors within the clusters for 6 clusters is 192.0549, compared to 179.4009 for 7 clusters. This is notable since the lower `sse_within_total` indicates the clusters are more compact together (data more tightly surrounds the centroid of the cluster). While this is an interesting note to make, this does not automatically mean cluster cohesion is better. In fact, we can further verify the performance of 6 clusters against 7 clusters (the next steepest slope in the above graph) using the `silhouette_avg` calculated above. We can see that the average silhouette score for 6 clusters is 0.2146189, compared to 0.19123 for 7 clusters. This indicates that the 6 cluster selection produces better defined clusters even with less tightly grouped clusters. This ultimately supports our original selection of 6 clusters.
 
 ### Check against hold out categorical variable
 
@@ -587,7 +691,7 @@ dem_results|>
        title="Cluster Assignments for Democracy Variable")
 ```
 
-*Discussion:* From the graph, we can see that our hold out variable, `Democracy`, matched the clusters fairly well. We can see that the best performing clusters were `cluster_1`, `cluster_3`, and `cluster_4` which successfully clustered data matching Countries with democracy along with `cluster_5` which was successful in clustering countries with no democracy. The only standout cluster is `cluster_2` which has some overlap in clustering countries with and without democracies. We will make note of the number of observations from each group, however, as there are many more countries observed with democracy compared to countries without democracy which can influence classification. Overall the graph shows that the model has relatively strong alignment with classifying our holdout variable.
+*Discussion:* From the graph, we can see that our hold out variable, `Democracy`, matched the clusters very well. We can see that `cluster_1`, `cluster_2`, `cluster_3`, and `cluster_4` all successfully clustered data matching Countries with democracy along with `cluster_5` and `cluster_6` which was successful in clustering countries with no democracy. Some clusters hold more observations than others, and we will also make note of the number of observations from each group since there are many more countries observed with democracy compared to countries without democracy which can influence classification. Overall the graph shows that the model has relatively strong alignment with classifying our holdout variable.
 
 ### PCA
 
@@ -637,7 +741,7 @@ ggplot(eigenvalues, aes(x = component, y = value)) +
   labs(x="PCA component", y="Eigenvalue", title="Scree Plot of PCA Eigenvalues" )
 ```
 
-From the above scree plots, we can see that component 1 and 2 explain a little over 60% of variation (about 52% for component 1 and 13% for component 2). In the second scree plot, the Eigenvalue tells us how much variance the Principal components have. We can see that component 1 has the largest value meaning it has the largest amount of variance which catches the most amount of information. Component 2 has the second largest Eigenvalue which is also important to note. After these two components, we can see from both graphs that the amount of additional variance explained by each component decreases considerably. This suggests decreasing gain from including additional components. For this reason, the first two components will be particularly important for our PCA.
+From the above scree plots, we can see that component 1 and 2 explain close to 70% of variation (close to 60% for component 1 and a little over 10% for component 2). In the second scree plot, the Eigenvalue tells us how much variance the Principal components have. We can see that component 1 has the largest value meaning it has the largest amount of variance which catches the most amount of information. Component 2 has the second largest Eigenvalue which is also important to note. After these two components, we can see from both graphs that the amount of additional variance explained by each component decreases considerably. This suggests decreasing gain from including additional components. For this reason, the first two components will be particularly important for our PCA.
 
 ### Loading/biplot
 
@@ -692,7 +796,9 @@ tidied_pca |>
     axis.text = element_text(size = 7) )
 ```
 
-\[FINISH THIS\]
+The loading plot shows that PC1 is separating the countries according to how developed the country is. Looking at the trend in the graph, variables like Child mortality, maternal mortality, poverty, traffic deaths, murder and births per woman loads positively (to the right) , and these are trends are usually seen in less developed countries. While variables like HDI, GDP, income, internet use, health spending, life expectancy, and education load negatively (to the left) and these are trends mostly seen within more developed countries. So a country with a high PC1 score has higher poverty and mortality while a country with a lower PC1 score would tend to be wealthier. Comparing. to the biplot you can see that the graphs agree. The arrows for these groups have arrows pointed at opposite directions.
+
+PC2 seems to have less of a clear trend. Variables like, Urban population, gini, inflation, population size, access to sanitation, water and electricity load positively( to the right). Labor force rate, suicide rate, alcohol use, education and the corruption index load negatively( to the left ). And they don't all together seem to have an exact description when grouped together.
 
 ### Compare to clusters
 
@@ -707,22 +813,51 @@ gap_pca|>
        title= "Cluster Graph with PCA Components")
 ```
 
-\[FINISH THIS\]
+In this graph we can see that nearly all the point sare triangles, That means that almost every country is a democracy and there is only one pink circle. The cluster kind of line up, with cluster 2 predominantly at the lower left meaning it has the lowest PC1 scores. Cluster 4 is in the middle, cluster 3 is mostly around the upper right with higher PC1 scores and cluster 1 has a few points near cluster 2 and 4. Cluster 6 is really high on cluster 2
+
+This helps us further justify that the clusters are grouping tge countries by development and social conditions not just by democracy. It also means we cant really say how much the clusters correlate with democracy especially because we have very few non democracies.
 
 ## Your question
 
 Come up with at least one other question that could be answered by your data using a machine learning technique(not just a visualization/statistics). You may use any technique you did not use in the previous parts of the project and are welcome to choose to learn a new machine learning technique that we did not cover in class. Explain what the results mean, evaluate the performance quality of whatever technique you used, and what questions you have about the data from the results.
 
-**QUESTION:** Can we determine if a country is *completely* free or not free based on the corruption rates?
+**QUESTION:** To what extent can we determine if a country is *completely* free or not free based on the corruption rates?
 
 Note, for this question, corruption rates are determined by how corrupt people believe the public sector is on a scale of 1-100?
 
-### Model \[Single Variable Logistic Regression\]
+### Data Preprocessing
+
+*Note:* Even though we used CV for the purposes of our models during this lab, I will be creating an initial split and using CV to check for overfitting
+
+```{r}
+# preprocess the data 
+gap_lr <- gap_clean|>
+  drop_na(freedom_status)|>
+    mutate(freedom_status = case_match(
+    freedom_status,
+    "PF" ~ "NF", # this is just for semantic sake (matches the proposed question)
+    .default = freedom_status  # Keeps all other values unchanged
+  ))|>
+  mutate(freedom_status=as.factor(freedom_status))
+
+# Split the data 80/20
+set.seed(2005)   
+data_split <- initial_split(gap_lr, prop = 0.80)
+
+gap_train <- training(data_split)
+gap_test  <- testing(data_split)
+nrow(gap_train)
+nrow(gap_test)
+```
+
+### Model
+
+**\[Single Variable Logistic Regression\]**
 
 ```{r}
 #recipe
 log_rec<-
-  recipe(freedom_status~ gdp, data=gapminder) # CHANGE TO TRAIN DATA
+  recipe(freedom_status~ corruption_index, data=gap_train)
 
 #setting engine
 logit_mod <-
@@ -739,17 +874,20 @@ glm_workflow <-
 # fitting model
 free_fit <-
   glm_workflow |>
-  fit(data = gapminder) # CHANGE TO TRAIN DATA
+  fit(data = gap_train)
 
 ```
 
 ### Equation and Graph of model
 
-*Equation:* $log(\frac{\hat{p}}{1-\hat{p}})=-10.09596+13.37363x_{HDI}$
+*Equation:* $log(\frac{\hat{p}}{1-\hat{p}})=6.9732624-0.1490395x_{Corrupt_Indx}$
 
 ```{r}
+# for the equation
+tidy(free_fit) # we will also use this for p-value in the next section!
+
 # GRAPH
-gap_bin <- gapminder |> # CHANGE TO TRAIN DATA
+gap_bin <- gap_train |> 
   mutate(bin_freedom=if_else(freedom_status=="F",1,0))
 
 ggplot(gap_bin, aes(x = corruption_index, y = bin_freedom)) + 
@@ -770,19 +908,15 @@ ggplot(gap_bin, aes(x = corruption_index, y = bin_freedom)) +
 ### Model Evaluation
 
 ```{r}
-# p-value
-tidy(free_fit) 
-
 # Accuracy
-test_results <- augment(free_fit, new_data = FullData_2025_test) # CHANGE TO TEST DATA
+test_results <- augment(free_fit, new_data = gap_test) 
 
 test_metric<-test_results|>
-  accuracy(truth = Democracy, estimate = .pred_class)
-test_metric
+  accuracy(truth = freedom_status, estimate = .pred_class)
 
 # CV for Overfitting
 set.seed(2005)
-folds <- vfold_cv(FullData_2025_train, v = 5) #TRAIN
+folds <- vfold_cv(gap_train, v = 5)
 class_met=metric_set(accuracy)
 
 glm_free_cv <- 
@@ -794,11 +928,35 @@ cv_metrics<-collect_metrics(glm_free_cv)
 cv_metrics
 
 # ROC & AUC
-autoplot(roc_curve(test_results, truth = freedom_status, `.pred_No`)) # ROC Graph
-roc_auc(test_results, truth = freedom_status, `.pred_No`) # AUC 
+autoplot(roc_curve(test_results, truth = freedom_status, `.pred_F`)) # ROC Graph
+roc_auc(test_results, truth = freedom_status, `.pred_F`) # AUC 
 ```
 
 ### Discussion
+
+**p-value:**
+
+$p-value=1.799130e-08$
+
+Since the p-value of the `Corruption_index` very small (threshold: $p<=0.05$), we can say that the slope is significantly different from 0. Therefore it is *statistically significant*.
+
+**Accuracy:** 0.8055556
+
+This tells us that our current model correctly classified approximately 80.56% of cases in the test set for our response variable (Freedom Status).
+
+**CV for Overfitting:**
+
+From our CV, we got 0.8487648. We can say that it is unlikely that our model overfit as 0.8488 is reasonably close to 0.8056.
+
+**ROC & AUC:**
+
+$AUC=0.8513932$
+
+We can evaluate the quality of the ROC from the area under the curve (AUC). From the graph we can see that the ROC is pretty good as it is above the 0.5 threshold which means the model can effectively discriminate between the (completely free) `F` and (not completely free) `NF` classes and overall performs better than a 50/50 guess. The AUC is the area under the curve and is approximately 0.85 which tells us that the performance of the model is quite strong since it is reasonable high enough to be considered close to AUC=1.0 which is a model that makes perfect predictions.
+
+**Question about the data from the results:** I am curious about how the data from previous years would perform on this model. We only used the data specified from a specific date, but I wonder what the performance would look like if we were to introduce "new" data in the form of data from previous years. Similarly, I would like to the the performance of future year data as well. I am also curious about how including `PF` from the `freedom_status` variable overall affected the outcome. For the purposes of the question, this is fine, but I wonder how the model would have reacted by replacing this value with `F` or removing it entirely.
+
+**ANSWER TO ORIGINAL QUESTION:** From our results and model, we can determine with fairly strong confidence whether a country is *fully* free or not *fully* free based on the corruption rates. The positive model coefficient indicates that higher corruption index values are associated with higher odds of being fully free. Furthermore, the small p-value found from our model demonstrates the predictors statistical significance in the model. The model graph is also helpful in answering our question as it further shows the strong separation between `freedom_status` associated with `corruption_index`. Finally, our ROC_AUC evaluation has been especially illuminating since it tells us that the model has fairly strong discrimination between the classes. All of this together highlights how using corruption rates to classify freedom status of a country has a strong predictive potential.
 
 \[Explain what the results mean, evaluate the performance quality of whatever technique you used, and what questions you have about the data from the results.\]
 
@@ -827,24 +985,15 @@ This is a space for additional EDA that is related to your clustering/PCA or add
 *Disclaimer NOTE:* As disclosed in the Disclosure Document, some elements in this section has been created/ assisted with AI. The faceted box plots where created using AI prompt, and the data preprocessing was AI assisted.
 
 ```{r}
-
-predictors <- c(colnames(gapminder|> # remove Categorical predictors for logistic regression
+predictors <- c(colnames(gap_clean|> # remove Categorical predictors for logistic regression
            select(-geo, -name, -world_4region,-landlocked, -sexual_harassment,-income_level,-female_hos, -democracy)))
-
-# preprocess the data 
-gap <- gapminder|>
-  drop_na(freedom_status)|>
-    mutate(freedom_status = case_match(
-    freedom_status,
-    "PF" ~ "NF", # this is just for semantic sake (matches the proposed question)
-    .default = freedom_status  # Keeps all other values unchanged
-  ))
+predictors
 ```
 
 ```{r}
 
 #Side by side boxplots
-gap |>
+gap_lr |>
   select(freedom_status, all_of(predictors[1:6])) |>
   pivot_longer(
     cols = -freedom_status,
@@ -864,7 +1013,7 @@ gap |>
 
 ```{r}
 #Side by side boxplots
-gap |>
+gap_lr |>
   select(freedom_status, all_of(predictors[7:12])) |>
   pivot_longer(
     cols = -freedom_status,
@@ -884,8 +1033,8 @@ gap |>
 
 ```{r}
 #Side by side boxplots
-gap |>
-  select(freedom_status, all_of(predictors[13:18])) |>
+gap_lr |>
+  select(freedom_status, all_of(predictors[13:19])) |>
   pivot_longer(
     cols = -freedom_status,
     names_to = "Predictor",
@@ -903,8 +1052,8 @@ gap |>
 ```
 
 ```{r}
-gap |>
-  select(freedom_status, all_of(predictors[19:25])) |>
+gap_lr |>
+  select(freedom_status, all_of(predictors[20:25])) |>
   pivot_longer(
     cols = -freedom_status,
     names_to = "Predictor",
@@ -922,7 +1071,8 @@ gap |>
 ```
 
 ```{r}
-gap |>
+#Side by side boxplots
+gap_lr |>
   select(freedom_status, all_of(predictors[26:31])) |>
   pivot_longer(
     cols = -freedom_status,
@@ -942,7 +1092,7 @@ gap |>
 
 ```{r}
 # Closer look at corruption index vs Freedom status
-freedom_corruption_summary <- gap|>
+freedom_corruption_summary <- gap_lr|>
   group_by(freedom_status) |>
   summarize(avg_hdi = mean(corruption_index, na.rm=TRUE),
             sd_hdi = sd(corruption_index, na.rm=TRUE),
@@ -955,10 +1105,14 @@ freedom_corruption_summary <- gap|>
 freedom_corruption_summary
 ```
 
-I will use `corruption_index` for the single variable models. The `corruption_index` variable separates the Completely free countries from the not completely Free countries better than the other variables. The median `corruption_index` is about 58 for completely free countries and about 31 for NOT completely free countries, and the two boxes barely overlap. There are a few outliers in the NF box for `corruption_index`, and we can note that the spread for the NF group is slightly smaller than that of the F group.Even with this, the other variables are harder to use. \[FINISH THIS\]
+I will use `corruption_index` for the single variable models. The `corruption_index` variable separates the Completely free countries from the not completely Free countries better than the other variables. The median `corruption_index` is about 58 for completely free countries and about 31 for NOT completely free countries, and the two boxes barely overlap. There are a few outliers in the NF box for `corruption_index`, and we can note that the spread for the NF group is slightly smaller than that of the F group.Even with this, the other variables are harder to use.
 
 ## Conclusions and unanswered questions
 
 What was the best discovery you made about the data?
+
+One of the biggest discoveries we made with this data is how much missing values could shape what we do. Only 30 of the 194 countries had a value for each variable. But looking deeper we can see that there were particular variables that caused this like energy use, natural disaster, happiness and cell phones who had some of the most missing data. When we removed those, we had 125 countries left.
+
+Another thing that shocked us was how the data was seemingly complete. The missing values didn't really show until I counted them by variables.This matters because each model uses only rows with no missing values. A model built on 30 countries would be much less reliable than one built on 125. We saw this in our clustering section, where the first version used only about 30 countries, and only 2 were non-democracies. it shows that missing data can change the results as much as the choice of model.
 
 What questions do you wish the data could have answered that you did not yet explore?
