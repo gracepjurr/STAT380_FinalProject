@@ -804,11 +804,13 @@ gap_pca|>
 
 Come up with at least one other question that could be answered by your data using a machine learning technique(not just a visualization/statistics). You may use any technique you did not use in the previous parts of the project and are welcome to choose to learn a new machine learning technique that we did not cover in class. Explain what the results mean, evaluate the performance quality of whatever technique you used, and what questions you have about the data from the results.
 
-**QUESTION:** Can we determine if a country is *completely* free or not free based on the corruption rates?
+**QUESTION:** To what extent can we determine if a country is *completely* free or not free based on the corruption rates?
 
 Note, for this question, corruption rates are determined by how corrupt people believe the public sector is on a scale of 1-100?
 
 ### Data Preprocessing
+
+*Note:* Even though we used CV for the purposes of our models during this lab, I will be creating an initial split and using CV to check for overfitting
 
 ```{r}
 # preprocess the data 
@@ -821,14 +823,24 @@ gap_lr <- gap_clean|>
   ))|>
   mutate(freedom_status=as.factor(freedom_status))
 
+# Split the data 80/20
+set.seed(2005)   
+data_split <- initial_split(gap_lr, prop = 0.80)
+
+gap_train <- training(data_split)
+gap_test  <- testing(data_split)
+nrow(gap_train)
+nrow(gap_test)
 ```
 
-### Model \[Single Variable Logistic Regression\]
+### Model 
+
+**[Single Variable Logistic Regression]**
 
 ```{r}
 #recipe
 log_rec<-
-  recipe(freedom_status~ corruption_index, data=gap_lr) # CHANGE TO TRAIN DATA
+  recipe(freedom_status~ corruption_index, data=gap_train)
 
 #setting engine
 logit_mod <-
@@ -845,17 +857,20 @@ glm_workflow <-
 # fitting model
 free_fit <-
   glm_workflow |>
-  fit(data = gap_lr) # CHANGE TO TRAIN DATA
+  fit(data = gap_train)
 
 ```
 
 ### Equation and Graph of model
 
-*Equation:* $log(\frac{\hat{p}}{1-\hat{p}})=-10.09596+13.37363x_{HDI}$
+*Equation:* $log(\frac{\hat{p}}{1-\hat{p}})=6.9732624-0.1490395x_{Corrupt_Indx}$
 
 ```{r}
+# for the equation
+tidy(free_fit) # we will also use this for p-value in the next section!
+
 # GRAPH
-gap_bin <- gap_lr |> # CHANGE TO TRAIN DATA
+gap_bin <- gap_train |> 
   mutate(bin_freedom=if_else(freedom_status=="F",1,0))
 
 ggplot(gap_bin, aes(x = corruption_index, y = bin_freedom)) + 
@@ -876,19 +891,15 @@ ggplot(gap_bin, aes(x = corruption_index, y = bin_freedom)) +
 ### Model Evaluation
 
 ```{r}
-# p-value
-tidy(free_fit) 
-
 # Accuracy
-test_results <- augment(free_fit, new_data = gap_lr) # CHANGE TO TEST DATA
+test_results <- augment(free_fit, new_data = gap_test) 
 
 test_metric<-test_results|>
   accuracy(truth = freedom_status, estimate = .pred_class)
-test_metric
 
 # CV for Overfitting
 set.seed(2005)
-folds <- vfold_cv(gap_lr, v = 5) #TRAIN
+folds <- vfold_cv(gap_train, v = 5) 
 class_met=metric_set(accuracy)
 
 glm_free_cv <- 
@@ -899,8 +910,6 @@ glm_free_cv <-
 cv_metrics<-collect_metrics(glm_free_cv)
 cv_metrics
 
-
-
 # ROC & AUC
 autoplot(roc_curve(test_results, truth = freedom_status, `.pred_F`)) # ROC Graph
 roc_auc(test_results, truth = freedom_status, `.pred_F`) # AUC 
@@ -908,9 +917,31 @@ roc_auc(test_results, truth = freedom_status, `.pred_F`) # AUC
 
 ### Discussion
 
-\[Explain what the results mean, evaluate the performance quality of whatever technique you used, and what questions you have about the data from the results.\]
+**p-value:**
+
+$p-value=1.799130e-08$
+
+Since the p-value of the `Corruption_index` very small (threshold: $p<=0.05$), we can say that the slope is significantly different from 0. Therefore it is *statistically significant*.
+
+**Accuracy:** 0.8055556
+
+This tells us that our current model correctly classified approximately 80.56% of cases in the test set for our response variable (Freedom Status).
+
+**CV for Overfitting:**
+
+From our CV, we got 0.8487648. We can say that it is unlikely that our model overfit as 0.8488 is reasonably close to 0.8056.
+
+**ROC & AUC:**
+
+$AUC=0.8513932$
+
+We can evaluate the quality of the ROC from the area under the curve (AUC). From the graph we can see that the ROC is pretty good as it is above the 0.5 threshold which means the model can effectively discriminate between the (completely free) `F` and (not completely free) `NF` classes and overall performs better than a 50/50 guess. The AUC is the area under the curve and is approximately 0.85 which tells us that the performance of the model is quite strong since it is reasonable high enough to be considered close to AUC=1.0 which is a model that makes perfect predictions.
+
+**Question about the data from the results:**
+I am curious about how the data from previous years would perform on this model. We only used the data specified from a specific date, but I wonder what the performance would look like if we were to introduce "new" data in the form of data from previous years. Similarly, I would like to the the performance of future year data as well. I am also curious about how including `PF` from the `freedom_status` variable overall affected the outcome. For the purposes of the question, this is fine, but I wonder how the model would have reacted by replacing this value with `F` or removing it entirely.
 
 **ANSWER TO ORIGINAL QUESTION:**
+From our results and model, we can determine with fairly strong confidence whether a country is *fully* free or not *fully* free based on the corruption rates. The positive model coefficient indicates that higher corruption index values are associated with higher odds of being fully free. Furthermore, the small p-value found from our model demonstrates the predictors statistical significance in the model. The model graph is also helpful in answering our question as it further shows the strong separation between `freedom_status` associated with `corruption_index`. Finally, our ROC_AUC evaluation has been especially illuminating since it tells us that the model has fairly strong discrimination between the classes. All of this together highlights how using corruption rates to classify freedom status of a country has a strong predictive potential.
 
 ## Additional EDA
 
@@ -961,7 +992,6 @@ gap_lr |>
     y = "Predictor Value"
   ) 
 ```
-
 
 ```{r}
 #Side by side boxplots
