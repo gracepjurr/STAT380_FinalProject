@@ -28,8 +28,9 @@ library(tidymodels)
 library(glmnet)
 library(rpart)
 library(rpart.plot)
-library(ranger)
-library(kknn)
+library(ranger) # for random forests
+library(kknn) # for knn
+library(tidyclust) # for clustering 
 
 ```
 
@@ -287,7 +288,7 @@ Im going to go with cross validation since my dataset is not large so it would n
 
 # SECTION 2: MIA
 
-## Regression model - Logistic Regression
+## Regression model - KNN Regression
 
 ### Which method are you using?
 
@@ -297,21 +298,139 @@ State which method you are using.
 
 Should you be dropping missing values for your technique? If so are there variables you should drop before dropping rows with missing values? Put the code and explanation here.
 
+Dropped values include energy_use_per_person, cell_phones, happiness, disaster_deaths_per_100k, geo, and name.
+
+geo and name were dropped because they are ID variables which are irrelevant for the results of the knn regression model. The other variables were dropped because they had about 50 or more missing values and so would not be strong factors in the model.
+
+```{r}
+gap |>
+  summarise(across(everything(), ~ sum(is.na(.x))))
+
+gap_knnreg <- gap |> 
+  select(-c(energy_use_per_person, cell_phones, happiness, disaster_deaths_per_100k, geo, name)) |> 
+  drop_na()
+
+```
+
+```{r}
+#REMOVE LATER
+#TEST TRAIN SPLIT
+
+set.seed(2005)
+knnreg_parts <- gap_knnreg |> 
+  initial_split(prop = 0.8) #making split
+
+knnreg_train <- knnreg_parts |>
+  training() #getting training data
+
+knnreg_test <- knnreg_parts |>
+  testing() #getting testing data
+
+list(knnreg_train, knnreg_test) |>
+  map_int(nrow) #checking sizes could do seperately and avoid list
+```
+
 ### Making model
 
 Make your regression model. Tune or feature select as suitable for your model.
+
+```{r}
+
+reg_metrics <- metric_set(mae, mse, rmse)
+
+# Folds
+set.seed(2005)
+folds <- vfold_cv(gap_knnreg, v = 5)
+
+# Recipe
+knnreg_recipe <- recipe(murder_rate ~ ., data = gap_knnreg) |>
+  step_novel(all_nominal_predictors()) |>
+  step_dummy(all_nominal_predictors()) |>
+  step_zv(all_predictors()) |>
+  step_normalize(all_numeric_predictors())
+
+# Specify the KNN model and mark 'neighbors' as tune()
+knnreg_spec <- nearest_neighbor(neighbors=tune(), weight_func = "rectangular") |>
+  set_engine("kknn")|>
+  set_mode("regression")
+
+# Create a workflow
+knnreg_wf<-workflow()|>
+  add_recipe(knnreg_recipe)|>
+  add_model(knnreg_spec)
+
+# Tuning grid
+knnreg_grid <- tibble(neighbors = seq(from=1, to=15, by=2))
+
+# Cross validation
+knnreg_cv <- tune_grid(
+  knnreg_wf,
+  resamples = folds,
+  grid = knnreg_grid,
+  metrics = reg_metrics
+)
+cv_metrics_knnreg<-collect_metrics(knnreg_cv)
+
+# Plotting and finding the best k-nearest neighbors
+autoplot(knnreg_cv, metric = "rmse")
+
+best_k <- select_best(knnreg_cv, metric = "rmse")
+
+# New specification using tuned k-nearest neighbors
+knnreg_best_spec<-nearest_neighbor(neighbors=3,  weight_func = "rectangular") |>
+  set_engine("kknn")|>
+  set_mode("regression")
+
+# New workflow for tuned k-nearest neighbors
+knnreg_best_wf<-workflow()|>
+  add_recipe(knnreg_recipe)|>
+  add_model(knnreg_best_spec)
+
+# Fit the final model
+knnreg_fit <- 
+  knnreg_best_wf |>
+  fit(data = gap_knnreg)
+
+```
 
 ### Which variables
 
 Which variables are in your final model/are the most important in your model? Any surprises? Any concerns?
 
+There are no ways of knowing which are the most important variables when using a knn regression model.
+
 ### Check for overfitting
 
 Check for overfitting.
 
+```{r}
+test_results <- augment(knnreg_fit, new_data = knnreg_train)
+
+knn_metrics<-reg_metrics(test_results, truth = murder_rate, estimate = .pred)
+
+cv_k_5=cv_metrics_knnreg|>
+  filter(neighbors==3)
+combined_metrics <- knn_metrics |>
+  select(.metric, knn_estimate=.estimate) |>
+  left_join(
+    cv_k_5 |> select(.metric, cvknn_estimate = mean),
+    by = ".metric"
+  ) |>
+  rename(
+    `Best kNN` = knn_estimate,
+    `cv kNN`        = cvknn_estimate
+  )
+
+combined_metrics
+```
+
 ### Evaluate model quality
 
 Evaluate model quality
+
+```{r}
+knn_metrics
+```
 
 ## Classification model - Random Forest
 
@@ -323,21 +442,109 @@ State which method you are using.
 
 Should you be dropping missing values for your technique? If so are there variables you should drop before dropping rows with missing values? Put the code and explanation here.
 
+Dropped values include energy_use_per_person, cell_phones, happiness, disaster_deaths_per_100k, geo, and name.
+
+geo and name were dropped because they are ID variables which are irrelevant for the results of the knn regression model. The other variables were dropped because they had about 50 or more missing values and so would not be strong factors in the model.
+
+```{r}
+gap |>
+  summarise(across(everything(), ~ sum(is.na(.x))))
+
+gap_rf <- gap |> 
+  select(-c(energy_use_per_person, cell_phones, happiness, disaster_deaths_per_100k, geo, name)) |> 
+  drop_na()
+```
+
+```{r}
+#REMOVE LATER
+#TEST TRAIN SPLIT
+
+set.seed(2005)
+rf_parts <- gap_rf |> 
+  initial_split(prop = 0.8) #making split
+
+rf_train <- rf_parts |>
+  training() #getting training data
+
+rf_test <- rf_parts |>
+  testing() #getting testing data
+
+list(rf_train, rf_test) |>
+  map_int(nrow) #checking sizes could do seperately and avoid list
+```
+
 ### Making model
 
 Make your classification model. Tune or feature select as suitable for your model.
+
+```{r}
+#Random Forest Recipe
+rf_recipe=recipe(sexual_harassment ~ ., data = gap_rf) |>
+  step_novel(all_nominal_predictors()) |>
+  step_dummy(all_nominal_predictors()) |>
+  step_zv(all_predictors()) |>
+  step_normalize(all_numeric_predictors())
+
+#Specification
+rf_spec <- rand_forest() |>
+  set_mode("classification")|>
+  set_engine("ranger",importance = "impurity")
+
+#Workflow
+rf_spec <- rand_forest() |>
+  set_mode("classification")|>
+  set_engine("ranger",importance = "impurity") #Impurity here is sum of squares residual
+
+rf_workflow <- workflow() |>
+  add_recipe(rf_recipe) |>
+  add_model(rf_spec)
+
+#Model fit
+rf_fit=rf_workflow |>
+  fit(data = gap_rf)
+
+```
 
 ### Which variables
 
 Which variables are in your final model/are the most important in your model? Any surprises? Any concerns?
 
+```{r}
+importance_values <- rf_fit |>
+  extract_fit_engine() |> 
+  ranger::importance() 
+
+importance_df=importance_values <- tibble(
+  Variable = names(importance_values),
+  Importance = importance_values
+)
+
+importance_df |>
+  ggplot(aes(x = reorder(Variable, Importance), y = Importance)) +
+  geom_point() +
+  coord_flip() +  # Makes variables easy to read vertically
+  labs(
+    title = "Random Forest Variable Importance",
+    x = "Features",
+    y = "Importance (Impurity reduction)"
+  )
+```
+
 ### Check for overfitting
 
 Check for overfitting.
 
+```{r}
+
+```
+
 ### Evaluate model quality
 
 Evaluate model quality
+
+```{r}
+
+```
 
 ## Variable selection comparison
 
@@ -351,85 +558,361 @@ What were the similarities and the difference between the variables selected for
 
 State which method you are using.
 
+**Kmeans Clustering**
+
 State which categorical variable you will use as a hold out.
+
+**democracy** - "Derived variable from EIU democracy variable, yes if score is 60 and above (6 and above original scale)"
 
 ### Missing values drop
 
 Should you be dropping missing values for your technique? If so are there variables you should drop before dropping rows with missing values? Put the code and explanation here.
 
-<<<<<<< Updated upstream
-=======
 *Explanation:* For Kmeans it is best to drop missing values. We should remove any variables PRIOR to dropping missing values so we do not remove additional rows. We are planning on removing categorical variables for Kmeans clustering.
 
-```{r}
-
-
-gapminderCluster <- gapminder|>
-  select()|> # Remove categorical vars
-    drop_na() # Drop missing values
-
-```
-
->>>>>>> Stashed changes
 ### Will you use categorical variables in your clusters?
 
 Will you use categorical variables in your clusters? If so how will you deal with them and where did you get that information from? If not, why not?
 
-### Making clusters
+No, we will not be using categorical variables in our clusters. This is because calculating clusters requires calculating the euclidean distance between *numerical* points. Trying to calculate distance averages on categorical variables is not possible without changing the data (which is something we are not familiar with).
 
-<<<<<<< Updated upstream
-=======
 ```{r}
-#Peform k-means clustering
-
-set.seed(123)
-kmeans4_spec<- k_means(num_clusters = 4) |>
-  set_engine("stats")
-
-kmeans4_rec<- recipe(~., data=gapminderCluster)
-
-kmeans4_wf<-workflow()|>
-  add_recipe(kmeans4_rec)|>
-  add_model(kmeans4_spec)
-
-kmeans4_fit <-kmeans4_wf|>
-  fit(data = gapminder_train)
-
-#need to figure out how to combine.
-kmeans4_fit|>sse_within_total(gapminderCluster)
-kmeans4_fit|>silhouette_avg(gapminderCluster)
+# Processing the data
+gap_clust <-gap_clean|>
+  select(-geo, -world_4region,-landlocked,-freedom_status,-sexual_harassment,-income_level,-female_hos)|>
+  drop_na()
 ```
 
->>>>>>> Stashed changes
+### Making clusters
+
 Make your clusters. Tune for how many clusters as part of the process.
+
+```{r}
+
+#Perform k-means clustering
+
+set.seed(2005)
+kmeans_spec<- k_means(num_clusters = tune()) |>
+  set_engine("stats")
+
+kmeans_rec<- recipe(~., data=gap_clust)|>
+  update_role(name, democracy, new_role = "id") |>
+  step_normalize(all_numeric_predictors())
+
+kmeans_wf<-workflow()|>
+  add_recipe(kmeans_rec)|>
+  add_model(kmeans_spec)
+
+cluster_grid <- tibble(num_clusters = 2:9)
+
+#this is a work around to avoid having to split the fake data to tune
+full_data_resample <- rsample::apparent(gap_clust) 
+
+kmeans_tuned <- tune_cluster(
+  kmeans_wf,
+  resamples=full_data_resample,
+  grid = cluster_grid,
+  metrics = cluster_metric_set(sse_within_total)
+  ) 
+
+assignments <- map_dfr(2:9, \(k) {
+  kmeans_wf |>
+    finalize_workflow(tibble(num_clusters = k)) |>
+    fit(data = gap_clust) |>
+    augment(new_data = gap_clust) |>
+    mutate(k = k)
+})
+assignments
+
+```
+
+```{r}
+# Best Cluster Number
+plot_data <- collect_metrics(kmeans_tuned, summarize = FALSE)
+plot_data
+plot_data|>
+ggplot(mapping=aes(x=num_clusters, y=.estimate)) +
+  geom_line() +
+  geom_point()+
+   scale_x_continuous(breaks = seq(from = 1, to = 9, by = 1)) 
+```
+
+*Note:* From the graph we can see that there is not necessarily a strong "elbow" point. The closest number of clusters that illustrate this dip is 6, so we will use this value for our best cluster number.
 
 ### Cluster quality
 
 Evaluate cluster metrics on your final clusters.
 
+```{r}
+set.seed(2005)
+kmeans_spec<- k_means(num_clusters = 6) |>
+  set_engine("stats")
+
+final_kmeans_wf<-workflow()|>
+  add_recipe(kmeans_rec)|>
+  add_model(kmeans_spec)
+
+kmeans_fit <-final_kmeans_wf|>
+  fit(data = gap_clust)
+
+kmeans_fit|>sse_within_total(gap_clust)
+kmeans_fit|>silhouette_avg(gap_clust)
+```
+
+When we compare the `sse_within_total`, we can see that total sum of square errors within the clusters for 6 clusters is 192.0549, compared to 179.4009 for 7 clusters. This is notable since the lower `sse_within_total` indicates the clusters are more compact together (data more tightly surrounds the centroid of the cluster). While this is an interesting note to make, this does not automatically mean cluster cohesion is better. In fact, we can further verify the performance of 6 clusters against 7 clusters (the next steepest slope in the above graph) using the `silhouette_avg` calculated above. We can see that the average silhouette score for 6 clusters is 0.2146189, compared to 0.19123 for 7 clusters. This indicates that the 6 cluster selection produces better defined clusters even with less tightly grouped clusters. This ultimately supports our original selection of 6 clusters.
+
 ### Check against hold out categorical variable
 
 Did the clusters match your hold out categorical variable. Make a graph that shows the relationship and discuss.
+
+```{r}
+#need to figure out how to combine.
+dem_results<-augment(kmeans_fit, gap_clust)
+dem_results|> 
+  ggplot(mapping=aes(x=democracy, fill=.pred_cluster))+
+  geom_bar()+
+  labs(x="Democracy", 
+       fill="Cluster", 
+       title="Cluster Assignments for Democracy Variable")
+```
+
+*Discussion:* From the graph, we can see that our hold out variable, `Democracy`, matched the clusters very well. We can see that `cluster_1`, `cluster_2`, `cluster_3`, and `cluster_4` all successfully clustered data matching Countries with democracy along with `cluster_5` and `cluster_6` which was successful in clustering countries with no democracy. Some clusters hold more observations than others, and we will also make note of the number of observations from each group since there are many more countries observed with democracy compared to countries without democracy which can influence classification. Overall the graph shows that the model has relatively strong alignment with classifying our holdout variable.
 
 ### PCA
 
 Perform PCA on your quantitative variables.
 
+```{r}
+gap_rec <- recipe(~., data = dem_results) |>
+   update_role(.pred_cluster, name, democracy, new_role = "id") |>
+  step_normalize(all_numeric_predictors()) |>
+  step_pca(all_predictors()) 
+#Note this sets up both analysis and data transform. It does not actually run the analysis
+
+gap_prep <- prep(gap_rec) #This runs the analysis
+
+gap_pca <- gap_prep |>
+  bake(new_data = dem_results)
+
+head(gap_pca)
+```
+
 ### Which components?
 
 Which components would you use of your PCA?
+
+```{r}
+var=tidy(gap_prep, 2, type="variance")
+var
+percent_var=var|>filter(terms=="percent variance")
+percent_var
+
+# Percent of Explained Variation Scree Plot
+ggplot(percent_var, aes(x = component, y = value)) +
+  geom_col()+
+  geom_line() + 
+  geom_point(size=2)+
+  scale_x_continuous(breaks=c(1,2))+
+  labs(x="PCA component", y="Percent variation", title="Scree Plot of Explained Variation" )
+
+# Eigenvalue/ Variance Scree Plot
+eigenvalues=var|>filter(terms=="variance")
+
+ggplot(eigenvalues, aes(x = component, y = value)) +
+  geom_col()+
+  geom_line() + 
+  geom_point(size=4)+
+  scale_x_continuous(breaks=c(1,2))+
+  labs(x="PCA component", y="Eigenvalue", title="Scree Plot of PCA Eigenvalues" )
+```
+
+From the above scree plots, we can see that component 1 and 2 explain close to 70% of variation (close to 60% for component 1 and a little over 10% for component 2). In the second scree plot, the Eigenvalue tells us how much variance the Principal components have. We can see that component 1 has the largest value meaning it has the largest amount of variance which catches the most amount of information. Component 2 has the second largest Eigenvalue which is also important to note. After these two components, we can see from both graphs that the amount of additional variance explained by each component decreases considerably. This suggests decreasing gain from including additional components. For this reason, the first two components will be particularly important for our PCA.
 
 ### Loading/biplot
 
 Make a loading plot/biplot for the first two components. You may additionally want to make a bar chart of the coefficients. What does this tell you about the PCA components and your variables?
 
+```{r}
+tidied_pca <- tidy(gap_prep, 2)
+
+# bigplot
+pca_loadings <- tidied_pca 
+
+# Reshape loadings to wide format: one row per variable, columns PC1/PC2
+loadings_wide <-tidied_pca |>
+  tidyr::pivot_wider(names_from = component, values_from = value)
+
+# Scale the loading arrows so they're visible alongside the scores
+#    (loadings are unit-scale; scores can span a much larger range)
+scale_factor <- min(
+  (max( gap_pca$PC1) - min( gap_pca$PC1)) / (max(loadings_wide$PC1) - min(loadings_wide$PC1)),
+  (max( gap_pca$PC2) - min( gap_pca$PC2)) / (max(loadings_wide$PC2) - min(loadings_wide$PC2))
+) * 0.8  # shrink slightly so arrows don't overshoot the point cloud
+
+loadings_scaled <- loadings_wide |>
+  mutate(PC1_s = PC1 * scale_factor,
+         PC2_s = PC2 * scale_factor)
+
+# Plot with ggplot2
+ggplot() +
+  # Observation scores
+  geom_point(data =  gap_pca, aes(x = PC1, y = PC2), alpha = 0.6) +
+  # Loading arrows
+  geom_segment(data = loadings_scaled,
+               aes(x = 0, y = 0, xend = PC1_s, yend = PC2_s),
+               arrow = arrow(length = unit(0.2, "cm")), color = "red") +
+  # Loading labels
+  geom_text(data = loadings_scaled,
+            aes(x = PC1_s, y = PC2_s, label = terms),
+            color = "red", vjust = 1.1) +
+  theme_minimal() +
+  labs(x = "PC1", y = "PC2", title = "PCA Biplot")
+
+
+# Bar Chart of Coefficients
+tidied_pca |>
+  mutate(component = fct_inorder(component)) |>
+  filter(component=="PC1"|component=="PC2")|> #just graphing first two
+  ggplot(aes(value, terms, fill = terms)) +
+  geom_col(show.legend = FALSE) +
+  facet_wrap(~component) +
+  labs(y = NULL)+ 
+  theme(
+    axis.text = element_text(size = 7) )
+```
+
+The loading plot shows that PC1 is separating the countries according to how developed the country is. Looking at the trend in the graph, variables like Child mortality, maternal mortality, poverty, traffic deaths, murder and births per woman loads positively (to the right) , and these are trends are usually seen in less developed countries. While variables like HDI, GDP, income, internet use, health spending, life expectancy, and education load negatively (to the left) and these are trends mostly seen within more developed countries. So a country with a high PC1 score has higher poverty and mortality while a country with a lower PC1 score would tend to be wealthier. Comparing. to the biplot you can see that the graphs agree. The arrows for these groups have arrows pointed at opposite directions.
+
+PC2 seems to have less of a clear trend. Variables like, Urban population, gini, inflation, population size, access to sanitation, water and electricity load positively( to the right). Labor force rate, suicide rate, alcohol use, education and the corruption index load negatively( to the left ). And they don't all together seem to have an exact description when grouped together.
+
 ### Compare to clusters
 
 Make a graph of your clusters, your hold out category, and the first two components of your PCA. What does this tell you about your clusters?
 
+```{r}
+gap_pca|>
+  ggplot(mapping=aes(x=PC1, y=PC2, color=.pred_cluster, shape=democracy))+
+  geom_point()+
+  labs(x="Component 1", 
+       y="Component 2",
+       title= "Cluster Graph with PCA Components")
+```
+
+In this graph we can see that nearly all the point sare triangles, That means that almost every country is a democracy and there is only one pink circle. The cluster kind of line up, with cluster 2 predominantly at the lower left meaning it has the lowest PC1 scores. Cluster 4 is in the middle, cluster 3 is mostly around the upper right with higher PC1 scores and cluster 1 has a few points near cluster 2 and 4. Cluster 6 is really high on cluster 2
+
+This helps us further justify that the clusters are grouping tge countries by development and social conditions not just by democracy. It also means we cant really say how much the clusters correlate with democracy especially because we have very few non democracies.
+
 ## Your question
 
 Come up with at least one other question that could be answered by your data using a machine learning technique(not just a visualization/statistics). You may use any technique you did not use in the previous parts of the project and are welcome to choose to learn a new machine learning technique that we did not cover in class. Explain what the results mean, evaluate the performance quality of whatever technique you used, and what questions you have about the data from the results.
+
+**QUESTION:** Can we determine if a country is *completely* free or not free based on the corruption rates?
+
+Note, for this question, corruption rates are determined by how corrupt people believe the public sector is on a scale of 1-100?
+
+### Data Preprocessing
+
+```{r}
+# preprocess the data 
+gap_lr <- gap_clean|>
+  drop_na(freedom_status)|>
+    mutate(freedom_status = case_match(
+    freedom_status,
+    "PF" ~ "NF", # this is just for semantic sake (matches the proposed question)
+    .default = freedom_status  # Keeps all other values unchanged
+  ))|>
+  mutate(freedom_status=as.factor(freedom_status))
+
+```
+
+### Model \[Single Variable Logistic Regression\]
+
+```{r}
+#recipe
+log_rec<-
+  recipe(freedom_status~ corruption_index, data=gap_lr) # CHANGE TO TRAIN DATA
+
+#setting engine
+logit_mod <-
+  logistic_reg()|>
+  set_engine("glm")|>
+  set_mode("classification")
+
+# workflow
+glm_workflow <-
+  workflow() |>
+  add_recipe(log_rec)|>
+  add_model(logit_mod)
+
+# fitting model
+free_fit <-
+  glm_workflow |>
+  fit(data = gap_lr) # CHANGE TO TRAIN DATA
+
+```
+
+### Equation and Graph of model
+
+*Equation:* $log(\frac{\hat{p}}{1-\hat{p}})=-10.09596+13.37363x_{HDI}$
+
+```{r}
+# GRAPH
+gap_bin <- gap_lr |> # CHANGE TO TRAIN DATA
+  mutate(bin_freedom=if_else(freedom_status=="F",1,0))
+
+ggplot(gap_bin, aes(x = corruption_index, y = bin_freedom)) + 
+  geom_point(
+    position = position_jitter(width = 0, height = 0.05), 
+    alpha = 0.5
+  ) + 
+  geom_smooth(
+    method = "glm", method.args = list(family = "binomial"), 
+    color = "dodgerblue", lty = 2, se = FALSE
+  ) + 
+  geom_hline(aes(yintercept = 0.5), linetype = 3)+
+   labs(y="Freedom Status Bins (0 = Not (Fully) Free, 1 = (Fully) Free)",
+        x="Corruption Index", 
+        title="Corruption vs. Freedom Status")
+```
+
+### Model Evaluation
+
+```{r}
+# p-value
+tidy(free_fit) 
+
+# Accuracy
+test_results <- augment(free_fit, new_data = gap_lr) # CHANGE TO TEST DATA
+
+test_metric<-test_results|>
+  accuracy(truth = freedom_status, estimate = .pred_class)
+test_metric
+
+# CV for Overfitting
+set.seed(2005)
+folds <- vfold_cv(gap_lr, v = 5) #TRAIN
+class_met=metric_set(accuracy)
+
+glm_free_cv <- 
+  glm_workflow |> 
+  fit_resamples(resamples = folds,
+    metrics = class_met)
+
+cv_metrics<-collect_metrics(glm_free_cv)
+cv_metrics
+
+
+
+# ROC & AUC
+autoplot(roc_curve(test_results, truth = freedom_status, `.pred_F`)) # ROC Graph
+roc_auc(test_results, truth = freedom_status, `.pred_F`) # AUC 
+```
+
+### Discussion
+
+\[Explain what the results mean, evaluate the performance quality of whatever technique you used, and what questions you have about the data from the results.\]
+
+**ANSWER TO ORIGINAL QUESTION:**
 
 ## Additional EDA
 
@@ -449,8 +932,140 @@ Goal: Represent the most interesting parts of the relationship possible. This wi
 
 This is a space for additional EDA that is related to your clustering/PCA or additional question. Make sure to describe your graphs. You may want to compute some statistics as well.
 
+*EDA for my Question:* Looking to identify which predictor variable to use for the single variable logistic regression model.
+
+*Disclaimer NOTE:* As disclosed in the Disclosure Document, some elements in this section has been created/ assisted with AI. The faceted box plots where created using AI prompt, and the data preprocessing was AI assisted.
+
+```{r}
+
+predictors <- c(colnames(gap_clean|> # remove Categorical predictors for logistic regression
+           select(-geo, -name, -world_4region,-landlocked, -sexual_harassment,-income_level,-female_hos, -democracy)))
+predictors
+```
+
+```{r}
+
+#Side by side boxplots
+gap_lr |>
+  select(freedom_status, all_of(predictors[1:6])) |>
+  pivot_longer(
+    cols = -freedom_status,
+    names_to = "Predictor",
+    values_to = "Value"
+  ) |>
+  ggplot(aes(x = freedom_status, y = Value,
+             fill = freedom_status)) +
+  geom_boxplot() +
+  facet_wrap(~ Predictor, scales = "free_y") +
+  labs(
+    title = "Predictor Distributions by Freedom Status",
+    x = "Freedom Status",
+    y = "Predictor Value"
+  ) 
+```
+
+```{r}
+#Side by side boxplots
+gap_lr |>
+  select(freedom_status, all_of(predictors[7:12])) |>
+  pivot_longer(
+    cols = -freedom_status,
+    names_to = "Predictor",
+    values_to = "Value"
+  ) |>
+  ggplot(aes(x = freedom_status, y = Value,
+             fill = freedom_status)) +
+  geom_boxplot() +
+  facet_wrap(~ Predictor, scales = "free_y") +
+  labs(
+    title = "Predictor Distributions by Freedom Status",
+    x = "Freedom Status",
+    y = "Predictor Value"
+  ) 
+```
+
+```{r}
+#Side by side boxplots
+gap_lr |>
+  select(freedom_status, all_of(predictors[13:19])) |>
+  pivot_longer(
+    cols = -freedom_status,
+    names_to = "Predictor",
+    values_to = "Value"
+  ) |>
+  ggplot(aes(x = freedom_status, y = Value,
+             fill = freedom_status)) +
+  geom_boxplot() +
+  facet_wrap(~ Predictor, scales = "free_y") +
+  labs(
+    title = "Predictor Distributions by Freedom Status",
+    x = "Freedom Status",
+    y = "Predictor Value"
+  ) 
+```
+
+```{r}
+gap_lr |>
+  select(freedom_status, all_of(predictors[20:25])) |>
+  pivot_longer(
+    cols = -freedom_status,
+    names_to = "Predictor",
+    values_to = "Value"
+  ) |>
+  ggplot(aes(x = freedom_status, y = Value,
+             fill = freedom_status)) +
+  geom_boxplot() +
+  facet_wrap(~ Predictor, scales = "free_y") +
+  labs(
+    title = "Predictor Distributions by Freedom Status",
+    x = "Freedom Status",
+    y = "Predictor Value"
+  ) 
+```
+
+```{r}
+#Side by side boxplots
+gap_lr |>
+  select(freedom_status, all_of(predictors[26:31])) |>
+  pivot_longer(
+    cols = -freedom_status,
+    names_to = "Predictor",
+    values_to = "Value"
+  ) |>
+  ggplot(aes(x = freedom_status, y = Value,
+             fill = freedom_status)) +
+  geom_boxplot() +
+  facet_wrap(~ Predictor, scales = "free_y") +
+  labs(
+    title = "Predictor Distributions by Freedom Status",
+    x = "Freedom Status",
+    y = "Predictor Value"
+  ) 
+```
+
+```{r}
+# Closer look at corruption index vs Freedom status
+freedom_corruption_summary <- gap_lr|>
+  group_by(freedom_status) |>
+  summarize(avg_hdi = mean(corruption_index, na.rm=TRUE),
+            sd_hdi = sd(corruption_index, na.rm=TRUE),
+            min_hdi = min(corruption_index, na.rm=TRUE),
+            max_hdi = max(corruption_index, na.rm=TRUE),
+            mdn_hdi = median(corruption_index, na.rm=TRUE),
+            iqr_hdi = IQR(corruption_index, na.rm=TRUE),
+            count = n())
+
+freedom_corruption_summary
+```
+
+I will use `corruption_index` for the single variable models. The `corruption_index` variable separates the Completely free countries from the not completely Free countries better than the other variables. The median `corruption_index` is about 58 for completely free countries and about 31 for NOT completely free countries, and the two boxes barely overlap. There are a few outliers in the NF box for `corruption_index`, and we can note that the spread for the NF group is slightly smaller than that of the F group.Even with this, the other variables are harder to use.
+
 ## Conclusions and unanswered questions
 
 What was the best discovery you made about the data?
+
+One of the biggest discoveries we made with this data is how much missing values could shape what we do. Only 30 of the 194 countries had a value for each variable. But looking deeper we can see that there were particular variables that caused this like energy use, natural disaster, happiness and cell phones who had some of the most missing data. When we removed those, we had 125 countries left.
+
+Another thing that shocked us was how the data was seemingly complete. The missing values didn't really show until I counted them by variables.This matters because each model uses only rows with no missing values. A model built on 30 countries would be much less reliable than one built on 125. We saw this in our clustering section, where the first version used only about 30 countries, and only 2 were non-democracies. it shows that missing data can change the results as much as the choice of model.
 
 What questions do you wish the data could have answered that you did not yet explore?
