@@ -616,15 +616,102 @@ gap_pca|>
 
 Come up with at least one other question that could be answered by your data using a machine learning technique(not just a visualization/statistics). You may use any technique you did not use in the previous parts of the project and are welcome to choose to learn a new machine learning technique that we did not cover in class. Explain what the results mean, evaluate the performance quality of whatever technique you used, and what questions you have about the data from the results.
 
+**QUESTION:** Can we determine if a country is *completely* free or not free based on the corruption rates? 
+
+Note, for this question, corruption rates are determined by how corrupt people believe the public sector is on a scale of 1-100? 
+
+### Model [Single Variable Logistic Regression]
+```{r}
+#recipe
+log_rec<-
+  recipe(freedom_status~ gdp, data=gapminder) # CHANGE TO TRAIN DATA
+
+#setting engine
+logit_mod <-
+  logistic_reg()|>
+  set_engine("glm")|>
+  set_mode("classification")
+
+# workflow
+glm_workflow <-
+  workflow() |>
+  add_recipe(log_rec)|>
+  add_model(logit_mod)
+
+# fitting model
+free_fit <-
+  glm_workflow |>
+  fit(data = gapminder) # CHANGE TO TRAIN DATA
+
+```
+
+### Equation and Graph of model
+*Equation:* $log(\frac{\hat{p}}{1-\hat{p}})=-10.09596+13.37363x_{HDI}$
+
+```{r}
+# GRAPH
+gap_bin <- gapminder |> # CHANGE TO TRAIN DATA
+  mutate(bin_freedom=if_else(freedom_status=="F",1,0))
+
+ggplot(gap_bin, aes(x = corruption_index, y = bin_freedom)) + 
+  geom_point(
+    position = position_jitter(width = 0, height = 0.05), 
+    alpha = 0.5
+  ) + 
+  geom_smooth(
+    method = "glm", method.args = list(family = "binomial"), 
+    color = "dodgerblue", lty = 2, se = FALSE
+  ) + 
+  geom_hline(aes(yintercept = 0.5), linetype = 3)+
+   labs(y="Freedom Status Bins (0 = Not (Fully) Free, 1 = (Fully) Free)",
+        x="Corruption Index", 
+        title="Corruption vs. Freedom Status")
+```
+
+### Model Evaluation
+```{r}
+# p-value
+tidy(free_fit) 
+
+# Accuracy
+test_results <- augment(free_fit, new_data = FullData_2025_test) # CHANGE TO TEST DATA
+
+test_metric<-test_results|>
+  accuracy(truth = Democracy, estimate = .pred_class)
+test_metric
+
+# CV for Overfitting
+set.seed(2005)
+folds <- vfold_cv(FullData_2025_train, v = 5) #TRAIN
+class_met=metric_set(accuracy)
+
+glm_free_cv <- 
+  glm_workflow |> 
+  fit_resamples(resamples = folds,
+    metrics = class_met)
+
+cv_metrics<-collect_metrics(glm_free_cv)
+cv_metrics
+
+# ROC & AUC
+autoplot(roc_curve(test_results, truth = freedom_status, `.pred_No`)) # ROC Graph
+roc_auc(test_results, truth = freedom_status, `.pred_No`) # AUC 
+```
+
+### Discussion
+ [Explain what the results mean, evaluate the performance quality of whatever technique you used, and what questions you have about the data from the results.]
+ 
+**ANSWER TO ORIGINAL QUESTION:**
+
 ## Additional EDA
 
-### Additional EDA for regression
+### Additional EDA for regression 
 
 Make some visualizations of the relationship between the selected/most important variables in your model. Make sure to describe your graphs.
 
 Goal: Represent the most interesting parts of the relationship possible. This will probably require making a number of graphs and picking the best one. You'll want to use this best one in your paper.
 
-### Additional EDA for classification
+### Additional EDA for classification 
 
 Make some visualizations of the relationship between the selected/most important variables in your model. Make sure to describe your graphs. You may want to compute some statistics as well.
 
@@ -633,6 +720,138 @@ Goal: Represent the most interesting parts of the relationship possible. This wi
 ### Other additional EDA (optional)
 
 This is a space for additional EDA that is related to your clustering/PCA or additional question. Make sure to describe your graphs. You may want to compute some statistics as well.
+
+*EDA for my Question:* Looking to identify which predictor variable to use for the single variable logistic regression model.
+
+*Disclaimer NOTE:* As disclosed in the Disclosure Document, some elements in this section has been created/ assisted with AI. The faceted box plots where created using AI prompt, and the data preprocessing was AI assisted. 
+
+```{r}
+
+predictors <- c(colnames(gapminder|> # remove Categorical predictors for logistic regression
+           select(-geo, -name, -world_4region,-landlocked, -sexual_harassment,-income_level,-female_hos, -democracy)))
+
+# preprocess the data 
+gap <- gapminder|>
+  drop_na(freedom_status)|>
+    mutate(freedom_status = case_match(
+    freedom_status,
+    "PF" ~ "NF", # this is just for semantic sake (matches the proposed question)
+    .default = freedom_status  # Keeps all other values unchanged
+  ))
+```
+
+```{r}
+
+#Side by side boxplots
+gap |>
+  select(freedom_status, all_of(predictors[1:6])) |>
+  pivot_longer(
+    cols = -freedom_status,
+    names_to = "Predictor",
+    values_to = "Value"
+  ) |>
+  ggplot(aes(x = freedom_status, y = Value,
+             fill = freedom_status)) +
+  geom_boxplot() +
+  facet_wrap(~ Predictor, scales = "free_y") +
+  labs(
+    title = "Predictor Distributions by Freedom Status",
+    x = "Freedom Status",
+    y = "Predictor Value"
+  ) 
+```
+```{r}
+#Side by side boxplots
+gap |>
+  select(freedom_status, all_of(predictors[7:12])) |>
+  pivot_longer(
+    cols = -freedom_status,
+    names_to = "Predictor",
+    values_to = "Value"
+  ) |>
+  ggplot(aes(x = freedom_status, y = Value,
+             fill = freedom_status)) +
+  geom_boxplot() +
+  facet_wrap(~ Predictor, scales = "free_y") +
+  labs(
+    title = "Predictor Distributions by Freedom Status",
+    x = "Freedom Status",
+    y = "Predictor Value"
+  ) 
+```
+```{r}
+#Side by side boxplots
+gap |>
+  select(freedom_status, all_of(predictors[13:18])) |>
+  pivot_longer(
+    cols = -freedom_status,
+    names_to = "Predictor",
+    values_to = "Value"
+  ) |>
+  ggplot(aes(x = freedom_status, y = Value,
+             fill = freedom_status)) +
+  geom_boxplot() +
+  facet_wrap(~ Predictor, scales = "free_y") +
+  labs(
+    title = "Predictor Distributions by Freedom Status",
+    x = "Freedom Status",
+    y = "Predictor Value"
+  ) 
+```
+
+```{r}
+gap |>
+  select(freedom_status, all_of(predictors[19:25])) |>
+  pivot_longer(
+    cols = -freedom_status,
+    names_to = "Predictor",
+    values_to = "Value"
+  ) |>
+  ggplot(aes(x = freedom_status, y = Value,
+             fill = freedom_status)) +
+  geom_boxplot() +
+  facet_wrap(~ Predictor, scales = "free_y") +
+  labs(
+    title = "Predictor Distributions by Freedom Status",
+    x = "Freedom Status",
+    y = "Predictor Value"
+  ) 
+```
+```{r}
+gap |>
+  select(freedom_status, all_of(predictors[26:31])) |>
+  pivot_longer(
+    cols = -freedom_status,
+    names_to = "Predictor",
+    values_to = "Value"
+  ) |>
+  ggplot(aes(x = freedom_status, y = Value,
+             fill = freedom_status)) +
+  geom_boxplot() +
+  facet_wrap(~ Predictor, scales = "free_y") +
+  labs(
+    title = "Predictor Distributions by Freedom Status",
+    x = "Freedom Status",
+    y = "Predictor Value"
+  ) 
+```
+
+```{r}
+# Closer look at corruption index vs Freedom status
+freedom_corruption_summary <- gap|>
+  group_by(freedom_status) |>
+  summarize(avg_hdi = mean(corruption_index, na.rm=TRUE),
+            sd_hdi = sd(corruption_index, na.rm=TRUE),
+            min_hdi = min(corruption_index, na.rm=TRUE),
+            max_hdi = max(corruption_index, na.rm=TRUE),
+            mdn_hdi = median(corruption_index, na.rm=TRUE),
+            iqr_hdi = IQR(corruption_index, na.rm=TRUE),
+            count = n())
+
+freedom_corruption_summary
+```
+
+I will use `corruption_index` for the single variable models. The `corruption_index` variable separates the Completely free countries from the not completely Free countries better than the other variables. The median `corruption_index` is about 58 for completely free countries and about 31 for NOT completely free countries, and the two boxes barely overlap. There are a few outliers in the NF box for `corruption_index`, and we can note that the spread for the NF group is slightly smaller than that of the F group.Even with this, the other variables are harder to use. [FINISH THIS]
 
 ## Conclusions and unanswered questions
 
