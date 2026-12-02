@@ -305,11 +305,13 @@ Dropped values include energy_use_per_person, cell_phones, happiness, disaster_d
 geo and name were dropped because they are ID variables which are irrelevant for the results of the knn regression model. The other variables were dropped because they had about 50 or more missing values and so would not be strong factors in the model.
 
 ```{r}
-gap |>
+#| echo: false
+#| include: true
+gap_clean |>
   summarise(across(everything(), ~ sum(is.na(.x))))
 
-gap_knnreg <- gap |> 
-  select(-c(energy_use_per_person, cell_phones, happiness, disaster_deaths_per_100k, geo, name)) |> 
+gap_knnreg <- gap_clean |> 
+  select(-c(happiness, log_cell_phones, log_disaster_deaths, log_energy_use, geo, name)) |> 
   drop_na()
 
 ```
@@ -327,7 +329,7 @@ set.seed(2005)
 knnreg_folds <- vfold_cv(gap_knnreg, v = 5)
 
 # Recipe
-knnreg_recipe <- recipe(murder_rate ~ ., data = gap_knnreg) |>
+knnreg_recipe <- recipe(log_murder_rate ~ ., data = gap_knnreg) |>
   step_novel(all_nominal_predictors()) |>
   step_dummy(all_nominal_predictors()) |>
   step_zv(all_predictors()) |>
@@ -390,7 +392,7 @@ Check for overfitting.
 ```{r}
 test_results <- augment(knnreg_fit, new_data = gap_knnreg)
 
-knn_metrics<-reg_metrics(test_results, truth = murder_rate, estimate = .pred)
+knn_metrics<-reg_metrics(test_results, truth = log_murder_rate, estimate = .pred)
 
 cv_k_5=cv_metrics_knnreg|>
   filter(neighbors==3)
@@ -408,7 +410,7 @@ combined_metrics <- knn_metrics |>
 combined_metrics
 ```
 
-According to the results of the regression metrics on the knn regression model and on the cross validation, there are moderate indications of overfitting. The most noticable indicator is that mse more than doubled from 30.25 to 70.93.
+According to the results of the regression metrics on the knn regression model and on the cross validation, there are moderate indications of overfitting. The most noticable indicator is that mse more than doubled from 0.066 to 0.153.
 
 The moderate overfitting can be explained by the use of a small k-nearest neighbors value, neighbors = 3, on a small dataset of only \~120 rows.
 
@@ -420,12 +422,12 @@ Evaluate model quality
 #Accuracy
 gap_knnreg |> 
   summarise(
-    target_mean = mean(murder_rate, na.rm = TRUE),
-    target_sd   = sd(murder_rate, na.rm = TRUE)
+    target_mean = mean(log_murder_rate, na.rm = TRUE),
+    target_sd   = sd(log_murder_rate, na.rm = TRUE)
   )
 ```
 
-In order to assess the accuracy of the model, I compared the MAE (of the cv metrics) with the mean, and the RMSE (of the cv metrics) with the standard deviation. The MAE is 4.84 while the mean is 8.22, this indicates that there was a prediction error of about 4.84/8.22 = \~59%. The RMSE is 7.95 while the standard deviation is 10.95, because the RMSE is smaller than the standard deviation, it means that the model does a good job at predicting murder_rate.
+In order to assess the accuracy of the model, I compared the MAE (of the cv metrics) with the mean, and the RMSE (of the cv metrics) with the standard deviation. The MAE is 0.3 while the mean is 0.56, this indicates that there was a prediction error of about 0.3/0.56 = \~53%. The RMSE is 0.382 while the standard deviation is 0.584, because the RMSE is smaller than the standard deviation, it means that the model does a good job at predicting murder_rate.
 
 ## Classification model
 
@@ -444,11 +446,13 @@ Dropped values include energy_use_per_person, cell_phones, happiness, disaster_d
 geo and name were dropped because they are ID variables which are irrelevant for the results of the knn regression model. The other variables were dropped because they had about 50 or more missing values and so would not be strong factors in the model.
 
 ```{r}
-gap |>
+#| echo: false
+#| include: true
+gap_clean |>
   summarise(across(everything(), ~ sum(is.na(.x))))
 
-gap_rf <- gap |> 
-  select(-c(energy_use_per_person, cell_phones, happiness, disaster_deaths_per_100k, geo, name)) |> 
+gap_rf <- gap_clean |> 
+  select(-c(happiness, log_cell_phones, log_disaster_deaths, log_energy_use, geo, name)) |> 
   drop_na()
 ```
 
@@ -512,7 +516,7 @@ importance_df |>
   )
 ```
 
-According to the random forest model, the best variables for predicting sexual_harassment are gini, corruption_index, and suicide_rate. Gini is not a surprising predictor. Urban_pop is a surprising variable to be ranked so high as a good predictor, it would be interesting to explore deeper into why this variable is placed as high as it is.
+According to the random forest model, the best variables for predicting sexual_harassment are gini, corruption_index, and suicide_rate. The top three predictors are not surprising. Urban_pop is a surprising variable to be ranked so high as a good predictor, it would be interesting to explore deeper into why this variable is placed as high as it is.
 
 ### Check for overfitting
 
@@ -546,7 +550,7 @@ combined_metrics <- cv_metrics |>
 combined_metrics
 ```
 
-To check for overfitting of the random forest model, i compared the accuracy of the cross validation set and the full dataset. The accuracy drops by about 10% when working on unseen data. This indicates some mild overfitting, but the accuracy of the model on unseen data itself is still high being 84.8%
+To check for overfitting of the random forest model, i compared the accuracy of the cross validation set and the full dataset. The accuracy drops by about 8% when working on unseen data. This indicates some mild overfitting, but the accuracy of the model on unseen data itself is still high being 84.8%
 
 ### Evaluate model quality
 
@@ -1108,6 +1112,6 @@ What was the best discovery you made about the data?
 
 One of the biggest discoveries we made with this data is how much missing values could shape what we do. Only 30 of the 194 countries had a value for each variable. But looking deeper we can see that there were particular variables that caused this like energy use, natural disaster, happiness and cell phones who had some of the most missing data. When we removed those, we had 125 countries left.
 
-Another thing that shocked us was how the data was seemingly complete. The missing values didn't really show until I counted them by variables.This matters because each model uses only rows with no missing values. A model built on 30 countries would be much less reliable than one built on 125. We saw this in our clustering section, where the first version used only about 30 countries, and only 2 were non-democracies. it shows that missing data can change the results as much as the choice of model.
+Another thing that shocked us was how the data was seemingly complete. The missing values didn't really show until I counted them by variables. This matters because each model uses only rows with no missing values. A model built on 30 countries would be much less reliable than one built on 125. We saw this in our clustering section, where the first version used only about 30 countries, and only 2 were non-democracies. it shows that missing data can change the results as much as the choice of model.
 
 What questions do you wish the data could have answered that you did not yet explore?
