@@ -160,6 +160,114 @@ gap |>
   labs(title = "Energy use per person", x = "Energy use", y = "Count")
 ```
 
+```{r}
+# Logging the variables (for discl doc L7 code)
+gap <- gap |>
+  mutate(log_gdp = log10(gdp),
+         log_population = log10(population),
+         log_daily_income = log10(daily_income),
+         log_cell_phones = log10(cell_phones),
+         log_health_spending = log10(health_spending_per_person),
+         log_murder_rate = log10(murder_rate),
+         log_co2 = log10(co2_per_capita),
+         log_disaster_deaths = log10(disaster_deaths_per_100k),
+         log_energy_use = log10(energy_use_per_person)) |>
+  select(-gdp, -population, -daily_income, -cell_phones,
+         -health_spending_per_person, -murder_rate, -co2_per_capita,
+         -disaster_deaths_per_100k, -energy_use_per_person)
+
+glimpse(gap)
+```
+
+```{r}
+# graphs of the variables after being logged( discl doc(claude: prompt "how to find variables to log ))
+gap |>
+  ggplot(mapping = aes(x = log_gdp)) +
+  geom_histogram() +
+  labs(title = "Logged GDP per capita", x = "Log10(GDP per capita)", y = "Count")
+
+gap |>
+  ggplot(mapping = aes(x = log_population)) +
+  geom_histogram() +
+  labs(title = "Logged population", x = "Log10(population)", y = "Count")
+
+gap |>
+  ggplot(mapping = aes(x = log_daily_income)) +
+  geom_histogram() +
+  labs(title = "Logged daily income", x = "Log10(daily income)", y = "Count")
+
+gap |>
+  ggplot(mapping = aes(x = log_cell_phones)) +
+  geom_histogram() +
+  labs(title = "Logged cell phones", x = "Log10(cell phones)", y = "Count")
+
+gap |>
+  ggplot(mapping = aes(x = log_health_spending)) +
+  geom_histogram() +
+  labs(title = "Logged health spending", x = "Log10(health spending)", y = "Count")
+
+gap |>
+  ggplot(mapping = aes(x = log_murder_rate)) +
+  geom_histogram() +
+  labs(title = "Logged murder rate", x = "Log10(murder rate)", y = "Count")
+
+gap |>
+  ggplot(mapping = aes(x = log_co2)) +
+  geom_histogram() +
+  labs(title = "Logged CO2 per capita", x = "Log10(CO2 per capita)", y = "Count")
+
+gap |>
+  ggplot(mapping = aes(x = log_disaster_deaths)) +
+  geom_histogram() +
+  labs(title = "Logged disaster deaths", x = "Log10(deaths per 100,000)", y = "Count")
+
+gap |>
+  ggplot(mapping = aes(x = log_energy_use)) +
+  geom_histogram() +
+  labs(title = "Logged energy use", x = "Log10(energy use)", y = "Count")
+```
+
+Based on the graphs a few variables should be logged and these include: Population. gdp, daily_income, cell_phones, disaster_deaths_per_100k, energy_use_per_person, health_spending_per_person, murder_rate, c02_per_capita, traffic_deaths, poverty
+
+In the previous projects we logged c02, poverty and traffic deaths
+
+```{r}
+# creating a new data set
+# 1. keep only real countries
+gap_clean <- gapminder |>
+  filter(!is.na(name))
+
+# 2. fix units: disaster deaths as a rate per 100,000 people
+gap_clean <- gap_clean |>
+  mutate(disaster_deaths_per_100k = natural_disaster_deaths / population * 100000) |>
+  select(-natural_disaster_deaths)
+
+# 3. log the variables based on the graphs, then drop the unlogged versions
+gap_clean <- gap_clean |>
+  mutate(log_population = log10(population),
+         log_gdp = log10(gdp),
+         log_daily_income = log10(daily_income),
+         log_cell_phones = log10(cell_phones),
+         log_disaster_deaths = log10(disaster_deaths_per_100k),
+         log_energy_use = log10(energy_use_per_person),
+         log_health_spending = log10(health_spending_per_person),
+         log_murder_rate = log10(murder_rate),
+         log_co2 = log10(co2_per_capita),
+         log_traffic_deaths = log10(traffic_deaths),
+         log_poverty_rate = log10(poverty_rate)) |>
+  select(-population, -gdp, -daily_income, -cell_phones,
+         -disaster_deaths_per_100k, -energy_use_per_person,
+         -health_spending_per_person, -murder_rate, -co2_per_capita,
+         -traffic_deaths, -poverty_rate)
+
+glimpse(gap_clean)
+```
+
+```{r}
+
+```
+
+
 ### More EDA (optional)
 
 This is an optional ungraded area for any extra EDA you would like to do now, like checking variables vs. predictors
@@ -171,6 +279,13 @@ This is an optional ungraded area for any extra EDA you would like to do now, li
 ## CV or testing/training for overfitting
 
 Choose between CV or a testing/training split for overfitting. Which one did you pick and why? If doing a training/testing split, do it here.
+
+Im going to go with cross validation since my dataset is not large so it would not take too long computing . After removing variables with lots of missing data, I have 125 countries. A testing/ training split would leave me with only 25 countries in the test set. CV would test the model on everyy country across 5 fold so the results are more stable
+
+```{r}
+
+
+```
 
 # SECTION 2: MIA
 
@@ -388,6 +503,18 @@ Should you be dropping missing values for your technique? If so are there variab
 
 *Explanation:* For Kmeans it is best to drop missing values. We should remove any variables PRIOR to dropping missing values so we do not remove additional rows. We are planning on removing categorical variables for Kmeans clustering.
 
+*Explanation:* For Kmeans it is best to drop missing values. We should remove any variables PRIOR to dropping missing values so we do not remove additional rows. We are planning on removing categorical variables for Kmeans clustering.
+
+```{r}
+
+
+gapminderCluster <- gapminder|>
+  select()|> # Remove categorical vars
+    drop_na() # Drop missing values
+
+```
+
+
 ### Will you use categorical variables in your clusters?
 
 Will you use categorical variables in your clusters? If so how will you deal with them and where did you get that information from? If not, why not?
@@ -402,6 +529,28 @@ gap_clust <-gapminder|>
 ```
 
 ### Making clusters
+
+```{r}
+#Peform k-means clustering
+
+set.seed(123)
+kmeans4_spec<- k_means(num_clusters = 4) |>
+  set_engine("stats")
+
+kmeans4_rec<- recipe(~., data=gapminderCluster)
+
+kmeans4_wf<-workflow()|>
+  add_recipe(kmeans4_rec)|>
+  add_model(kmeans4_spec)
+
+kmeans4_fit <-kmeans4_wf|>
+  fit(data = gapminder_train)
+
+#need to figure out how to combine.
+kmeans4_fit|>sse_within_total(gapminderCluster)
+kmeans4_fit|>silhouette_avg(gapminderCluster)
+```
+
 
 Make your clusters. Tune for how many clusters as part of the process.
 
