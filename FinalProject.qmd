@@ -585,18 +585,18 @@ Should you be dropping missing values for your technique? If so are there variab
 
 *Explanation:* For Kmeans it is best to drop missing values. We should remove any variables PRIOR to dropping missing values so we do not remove additional rows. We are planning on removing categorical variables for Kmeans clustering.
 
-### Will you use categorical variables in your clusters?
-
-Will you use categorical variables in your clusters? If so how will you deal with them and where did you get that information from? If not, why not?
-
-No, we will not be using categorical variables in our clusters. This is because calculating clusters requires calculating the euclidean distance between *numerical* points. Trying to calculate distance averages on categorical variables is not possible without changing the data (which is something we are not familiar with).
-
 ```{r}
 # Processing the data
 gap_clust <-gap_clean|>
   select(-geo, -world_4region,-landlocked,-freedom_status,-sexual_harassment,-income_level,-female_hos)|>
   drop_na()
 ```
+
+### Will you use categorical variables in your clusters?
+
+Will you use categorical variables in your clusters? If so how will you deal with them and where did you get that information from? If not, why not?
+
+No, we will not be using categorical variables in our clusters. This is because calculating clusters requires calculating the euclidean distance between *numerical* points. Trying to calculate distance averages on categorical variables is not possible without changing the data (which is something we are not familiar with).
 
 ### Making clusters
 
@@ -637,7 +637,7 @@ assignments <- map_dfr(2:9, \(k) {
     augment(new_data = gap_clust) |>
     mutate(k = k)
 })
-assignments
+head(assignments)
 
 ```
 
@@ -813,7 +813,7 @@ gap_pca|>
        title= "Cluster Graph with PCA Components")
 ```
 
-In this graph we can see that nearly all the point sare triangles, That means that almost every country is a democracy and there is only one pink circle. The cluster kind of line up, with cluster 2 predominantly at the lower left meaning it has the lowest PC1 scores. Cluster 4 is in the middle, cluster 3 is mostly around the upper right with higher PC1 scores and cluster 1 has a few points near cluster 2 and 4. Cluster 6 is really high on cluster 2
+In this graph we can see that nearly all the points are triangles, That means that almost every country is a democracy and there is only one pink circle. The cluster kind of line up, with cluster 2 predominantly at the lower left meaning it has the lowest PC1 scores. Cluster 4 is in the middle, cluster 3 is mostly around the upper right with higher PC1 scores and cluster 1 has a few points near cluster 2 and 4. Cluster 6 is really high on cluster 2
 
 This helps us further justify that the clusters are grouping tge countries by development and social conditions not just by democracy. It also means we cant really say how much the clusters correlate with democracy especially because we have very few non democracies.
 
@@ -833,10 +833,9 @@ Note, for this question, corruption rates are determined by how corrupt people b
 # preprocess the data 
 gap_lr <- gap_clean|>
   drop_na(freedom_status)|>
-    mutate(freedom_status = case_match(
-    freedom_status,
-    "PF" ~ "NF", # this is just for semantic sake (matches the proposed question)
-    .default = freedom_status  # Keeps all other values unchanged
+    mutate(freedom_status = if_else(
+    freedom_status == "PF", "NF", # this is just for semantic sake (matches the proposed question)
+    freedom_status  # Keeps all other values unchanged
   ))|>
   mutate(freedom_status=as.factor(freedom_status))
 
@@ -957,10 +956,6 @@ We can evaluate the quality of the ROC from the area under the curve (AUC). From
 **Question about the data from the results:** I am curious about how the data from previous years would perform on this model. We only used the data specified from a specific date, but I wonder what the performance would look like if we were to introduce "new" data in the form of data from previous years. Similarly, I would like to the the performance of future year data as well. I am also curious about how including `PF` from the `freedom_status` variable overall affected the outcome. For the purposes of the question, this is fine, but I wonder how the model would have reacted by replacing this value with `F` or removing it entirely.
 
 **ANSWER TO ORIGINAL QUESTION:** From our results and model, we can determine with fairly strong confidence whether a country is *fully* free or not *fully* free based on the corruption rates. The positive model coefficient indicates that higher corruption index values are associated with higher odds of being fully free. Furthermore, the small p-value found from our model demonstrates the predictors statistical significance in the model. The model graph is also helpful in answering our question as it further shows the strong separation between `freedom_status` associated with `corruption_index`. Finally, our ROC_AUC evaluation has been especially illuminating since it tells us that the model has fairly strong discrimination between the classes. All of this together highlights how using corruption rates to classify freedom status of a country has a strong predictive potential.
-
-\[Explain what the results mean, evaluate the performance quality of whatever technique you used, and what questions you have about the data from the results.\]
-
-**ANSWER TO ORIGINAL QUESTION:**
 
 ## Additional EDA
 
