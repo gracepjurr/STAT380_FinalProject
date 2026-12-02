@@ -198,6 +198,24 @@ gap_knnreg <- gap |>
 
 ```
 
+```{r}
+#REMOVE LATER
+#TEST TRAIN SPLIT
+
+set.seed(2005)
+knnreg_parts <- gap_knnreg |> 
+  initial_split(prop = 0.8) #making split
+
+knnreg_train <- knnreg_parts |>
+  training() #getting training data
+
+knnreg_test <- knnreg_parts |>
+  testing() #getting testing data
+
+list(knnreg_train, knnreg_test) |>
+  map_int(nrow) #checking sizes could do seperately and avoid list
+```
+
 ### Making model
 
 Make your regression model. Tune or feature select as suitable for your model.
@@ -211,7 +229,7 @@ set.seed(2005)
 folds <- vfold_cv(gap_knnreg, v = 5)
 
 # Recipe
-knnreg_recipe <- recipe(murder_rate ~ ., data = gap_knnreg) |>
+knnreg_recipe <- recipe(murder_rate ~ ., data = knnreg_train) |>
   step_novel(all_nominal_predictors()) |>
   step_dummy(all_nominal_predictors()) |>
   step_zv(all_predictors()) |>
@@ -257,7 +275,7 @@ knnreg_best_wf<-workflow()|>
 # Fit the final model
 knnreg_fit <- 
   knnreg_best_wf |> 
-  fit(data = gap_knnreg)
+  fit(data = knnreg_train)
 
 ```
 
@@ -272,7 +290,7 @@ There are no ways of knowing which are the most important variables when using a
 Check for overfitting.
 
 ```{r}
-test_results <- augment(knnreg_fit, new_data = gap_knnreg) #change new_data to test set
+test_results <- augment(knnreg_fit, new_data = knnreg_train)
 
 knn_metrics<-reg_metrics(test_results, truth = murder_rate, estimate = .pred)
 
@@ -297,30 +315,7 @@ combined_metrics
 Evaluate model quality
 
 ```{r}
-actual <- bone_density_test |> 
-  pull(bmd) 
-#pull is similar to select but elminates some of the stucture coming from selecting the column instead.
-predicted <- yhat_test
-tibble(actual, predicted)
-testing_metrics=tibble(actual, predicted)|>
-  summarise(
-    mse  = mean((actual - .pred)^2),
-    rmse = sqrt(mse),
-    mad  = mean(abs(actual - .pred))
-  )
-testing_metrics
-
-#pull is similar to select but eliminates some of the structure coming from selecting the column instead.
-actual <- bone_density_train |> 
-  pull(bmd) 
-predicted <- yhat_train
-training_metrics=tibble(actual, predicted) |>
-  summarise(
-    mse  = mean((actual - .pred)^2),
-    rmse = sqrt(mse),
-    mad  = mean(abs(actual - .pred))
-  )
-training_metrics
+knn_metrics
 ```
 
 ## Classification model - Random Forest
@@ -346,6 +341,24 @@ gap_rf <- gap |>
   drop_na()
 ```
 
+```{r}
+#REMOVE LATER
+#TEST TRAIN SPLIT
+
+set.seed(2005)
+rf_parts <- gap_rf |> 
+  initial_split(prop = 0.8) #making split
+
+rf_train <- rf_parts |>
+  training() #getting training data
+
+rf_test <- rf_parts |>
+  testing() #getting testing data
+
+list(rf_train, rf_test) |>
+  map_int(nrow) #checking sizes could do seperately and avoid list
+```
+
 ### Making model
 
 Make your classification model. Tune or feature select as suitable for your model.
@@ -353,7 +366,7 @@ Make your classification model. Tune or feature select as suitable for your mode
 ```{r}
 #Random Forest Recipe
 
-rf_recipe=recipe(sexual_harassment ~ ., data = gap_rf) |>
+rf_recipe=recipe(sexual_harassment ~ ., data = rf_train) |>
   step_novel(all_nominal_predictors()) |>
   step_dummy(all_nominal_predictors()) |>
   step_zv(all_predictors()) |>
@@ -375,7 +388,7 @@ rf_workflow <- workflow() |>
 
 #Model fit
 rf_fit=rf_workflow |>
-  fit(data = gap_rf)
+  fit(data = rf_train)
 ```
 
 ### Which variables
