@@ -1005,7 +1005,7 @@ gap_knnreg |> # explore trend/ relationship between world regions
   geom_point() +
   geom_smooth(method = "lm", se = FALSE) +
   labs(
-    x = "gini",
+    x = "Gini",
     y = "Log(Murder Rate)",
     color = "World Region",
     title = "Murder Rate vs. Gini by Region"
@@ -1073,10 +1073,10 @@ gap_knnreg |> # explore trend/ relationship between world regions
   geom_point() +
   geom_smooth(method = "lm", se = FALSE) +
   labs(
-    x = "Log(Poverty Rate)",
+    x = "Life Expectancy",
     y = "Log(Murder Rate)",
     color = "World Region",
-    title = "Murder Rate vs. Poverty Rate by Region"
+    title = "Murder Rate vs. Average Life Expectancy"
   )
 # Graph b
 gap_knnreg |> 
@@ -1203,7 +1203,7 @@ This is a space for additional EDA that is related to your clustering/PCA or add
 
 *EDA for my Question:* Looking to identify which predictor variable to use for the single variable logistic regression model.
 
-*Disclaimer NOTE:* As disclosed in the Disclosure Document, some elements in this section has been created/ assisted with AI. The faceted box plots where created using AI prompt, and the data preprocessing was AI assisted.
+*Disclaimer NOTE:* As disclosed in the Disclosure Document, some elements in this section have been created/ assisted with AI. The faceted box plots where created using AI prompt, and the data preprocessing was AI assisted.
 
 ```{r}
 predictors <- c(colnames(gap_clean|> # remove Categorical predictors for logistic regression
