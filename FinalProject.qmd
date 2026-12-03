@@ -980,6 +980,94 @@ Make some visualizations of the relationship between the selected/most important
 
 Goal: Represent the most interesting parts of the relationship possible. This will probably require making a number of graphs and picking the best one. You'll want to use this best one in your paper.
 
+**NOTE:** I used the following top 6 best predictor variables of the random foreset model in the EDA for classification: corruption_index, suicide_rate, gini, inflation, maternal_mortality, and median_age.
+
+**GRAPH:**
+
+```{r}
+gap_rf |>
+  ggplot(aes(x = corruption_index, y = suicide_rate, color = sexual_harassment)) +
+  geom_point(size = 2.5, alpha = 0.8) +
+  labs(
+    title = "Corruption Index vs. Suicide Rate by Sexual Harassment Status",
+    x = "Corruption Index",
+    y = "Suicide Rate",
+    color = "Sexual Harassment"
+  )
+```
+
+**DESCRIPTION:**
+
+The scatterplot shows the relationship between the top two random forest predictors, corruption_index and suicide_rate, colored by sexual_harassment status (No, Yes). There is a noticeable, but weak, positive upward trend across the dataset. The graph shows that there is less perceived corruption above 50 on the corruption index. Higher corruption scores tend to correlate with higher suicide rates, and nearly every country in the dataset in the upper-right region of the graph has "Yes" for sexual harassment. On the opposite side, there are "No" observations concentrated almost entirely in the bottom left corner where corruption index is below \~45.
+
+**GRAPH:**
+
+```{r}
+gap_rf |>
+  select(sexual_harassment, corruption_index, suicide_rate, gini, 
+         inflation, maternal_mortality, median_age) |>
+  pivot_longer(cols = -sexual_harassment, names_to = "Variable", values_to = "Value") |>
+  ggplot(aes(x = sexual_harassment, y = Value, fill = sexual_harassment)) +
+  geom_boxplot(alpha = 0.7, outlier.shape = NA) +
+  facet_wrap(~ Variable, scales = "free_y") +
+  labs(
+    title = "Top Random Forest Predictors by Sexual Harassment Status",
+    x = "Sexual Harassment",
+    y = "Predictor Value"
+  )
+
+```
+
+**DESCRIPTION:**
+
+The faceted boxplots compare the medians and the interquartile ranges of the top six random forest predictors across sexual_harassment gategories "Yes" and "No". Among the six facets, corruption_index and median_age show the clearest upward shifts for the "Yes" group, whereas gini and maternal_mortality show slightly lower medians and narrow upper ranges for "Yes". suicide_rate shows nearly identical median lines between groups but a noticeably taller box and upper whisker for "No", and the inflation panel is completely flattened and not visible near zero.
+
+**GRAPH:**
+
+```{r}
+gap_rf |>
+  select(sexual_harassment, corruption_index, suicide_rate, gini, inflation) |>
+  pivot_longer(cols = -sexual_harassment, names_to = "Variable", values_to = "Value") |>
+  ggplot(aes(x = Value, fill = sexual_harassment)) +
+  geom_density(alpha = 0.45) +
+  facet_wrap(~ Variable, scales = "free") +
+  labs(
+    title = "Distribution of Top 4 Predictors by Sexual Harassment Status",
+    x = "Value",
+    y = "Density",
+    fill = "Sexual Harassment"
+  )
+
+```
+
+**TABLE:**
+
+```{r}
+# Closer look at the top 4 predictors by sexual harassment status
+
+density_summary <- gap_rf |>
+  select(sexual_harassment, corruption_index, suicide_rate, gini, inflation) |>
+  pivot_longer(
+    cols = -sexual_harassment,
+    names_to = "Variable",
+    values_to = "Value"
+  ) |>
+  group_by(Variable, sexual_harassment) |>
+  summarise(
+    Median = round(median(Value, na.rm = TRUE), 2),
+    IQR    = round(IQR(Value, na.rm = TRUE), 2),
+    Mean   = round(mean(Value, na.rm = TRUE), 2),
+    SD     = round(sd(Value, na.rm = TRUE), 2),
+    .groups = "drop"
+  )
+
+density_summary
+```
+
+**DESCRIPTION:**
+
+The faceted density plot and the summary statistics reveal how the distributions of the top four random forest predictors: corruption_index, gini, inflation, and suicide_rate, differ between countries classified as "Yes" or "No" for sexual_harassment. In the plot, corruption_index showed the most separation and show a horizontal shift. Countries labeled "No" are shifted more towards the left, and countries labeled "Yes" are more shifted towards the right. In the gini facet, both peaks of the categories are roughly in the same side of the graph. "Yes" has amugh taller and narrower peak while "No" is more spread out. inflation has both curves concentrated near zero because of outliers. For suicide_rate, both groups also have almost the same median, but the "Yes" group is more tightly clustered around 5-10. The "No" group has a wider spread and more countries with high suicide rates.
+
 ### Other additional EDA (optional)
 
 This is a space for additional EDA that is related to your clustering/PCA or additional question. Make sure to describe your graphs. You may want to compute some statistics as well.
@@ -1120,3 +1208,7 @@ One of the biggest discoveries we made with this data is how much missing values
 Another thing that shocked us was how the data was seemingly complete. The missing values didn't really show until I counted them by variables. This matters because each model uses only rows with no missing values. A model built on 30 countries would be much less reliable than one built on 125. We saw this in our clustering section, where the first version used only about 30 countries, and only 2 were non-democracies. it shows that missing data can change the results as much as the choice of model.
 
 What questions do you wish the data could have answered that you did not yet explore?
+
+One particular question I wish that the data could have answered is what happened over time? We are able to see how the values of each variable changes per year, per country, it would be interesting to see if a rise or fall in one variable would lead to the eventual rise or fall of another related variable. For example, if corruption_index improved for a country, would we eventually see a change in that same country's freedom_status in later years?
+
+Expanding on the question proposed in the top predictor variables of the classification model, why is urban_pop placed in the top 10 predictors of sexual_harassment? It is an interesting variable to associate with sexual harassment, though some assumptions could be made without real statistical fact checking. Another thing worth questioning is how urban_pop predicts sexual_harassment. Does a higher urban population cause more sexual harassment (and vice versa) or does it lead to more reporting or legal awareness about sexual harassment in urbanized countries as compared to rural ones.
