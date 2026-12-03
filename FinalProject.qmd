@@ -1,7 +1,8 @@
 ---
 title: "Final Project"
 author: "Grace Rubio, Oyinda Sanni, Mia Mason"
-format: pdf
+format: html
+self-contained: true
 editor: visual
 ---
 
