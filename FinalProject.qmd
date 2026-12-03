@@ -41,8 +41,6 @@ Load the data here
 gapminder <- read.csv("gapminder_final_F26.csv")
 ```
 
-# SECTION 1: OYINDA
-
 ## Exploratory data analysis(EDA) part 1
 
 For this section: Check for variables with missing data, units of variables, and for variables you need to log. You are also welcome to check for relationships between variables.
@@ -273,8 +271,6 @@ This is an optional ungraded area for any extra EDA you would like to do now, li
 Choose between CV or a testing/training split for overfitting. Which one did you pick and why? If doing a training/testing split, do it here.
 
 I'm going to go with cross validation since my dataset is not large so it would not take too long computing . After removing variables with lots of missing data, I have 125 countries. A testing/ training split would leave me with only 25 countries in the test set. CV would test the model on every country across 5 fold so the results are more stable
-
-# SECTION 2: MIA
 
 ## Regression model
 
@@ -556,8 +552,6 @@ The random forest model had a very high accuracy on the full data which means th
 ## Variable selection comparison
 
 What were the similarities and the difference between the variables selected for each model. Is there anything you expected? Are there surprises?
-
-# SECTION 3: GRACE
 
 ## Clustering and PCA
 
@@ -960,6 +954,7 @@ Make some visualizations of the relationship between the selected/most important
 Goal: Represent the most interesting parts of the relationship possible. This will probably require making a number of graphs and picking the best one. You'll want to use this best one in your paper.
 
 **GRAPH:**
+
 ```{r}
 # Murder Rate and Poverty Rate
 
@@ -987,24 +982,20 @@ gap_knnreg |> # explore general trends/ relationship
   )
 ```
 
-**Discussion:**
-*Graph a:*
-This graph is a scatter plot that includes linear regression lines to better illustrate the relationships between the variables. The variables being explored here include the response variable of `log_murder_rate` which is the the logged Murders per 100,000 people, along with `log_poverty_rate` which is the logged Extreme poverty rate (Rate of living on less than $2.15 a day), distinguished by the `world_4region` variable to better explore trends and/or relationships between world regions. In this case of this graph, the regression lines are isolated to the world regions so we can better understand any trends individually. 
+**Discussion:** *Graph a:* This graph is a scatter plot that includes linear regression lines to better illustrate the relationships between the variables. The variables being explored here include the response variable of `log_murder_rate` which is the the logged Murders per 100,000 people, along with `log_poverty_rate` which is the logged Extreme poverty rate (Rate of living on less than \$2.15 a day), distinguished by the `world_4region` variable to better explore trends and/or relationships between world regions. In this case of this graph, the regression lines are isolated to the world regions so we can better understand any trends individually.
 
 From the graph we can observe a positive trend with countries in the Americas and Africa having the steepest slopes and overall stronger positive trend between `log_murder_rate` and `log_poverty_rate`. Asia has a slightly increasing positive slope, however, looking closer at the data points, there is not as strong of a cluster around the line compared to the previous regions, likely meaning there is a weaker linear relationship in the data for these variables. Finally, looking at the Europe region we can see it has the weakest positive trend, and leans closer to a horizontal line which also suggests that there is a relatively limited linear relationship between these variables.
 
 This visualization is relevant to us because we are able to take a closer look into the overall general trend of the variables `log_murder_rate` and `log_poverty_rate` between the regions themselves. This is helpful in better understanding hidden details that might have been missed in more general trends such as in graph b.
 
+*Graph b:* This graph is a scatter plot that includes linear regression lines to better illustrate the relationships between the variables. The variables being explored here include the response variable of `log_murder_rate` which is the the logged Murders per 100,000 people, along with `log_poverty_rate` which is the logged Extreme poverty rate (Rate of living on less than \$2.15 a day). In this case of this graph, the regression line includes the entire data and does not make distinctions with other groups unlike graph a.
 
-*Graph b:*
-This graph is a scatter plot that includes linear regression lines to better illustrate the relationships between the variables. The variables being explored here include the response variable of `log_murder_rate` which is the the logged Murders per 100,000 people, along with `log_poverty_rate` which is the logged Extreme poverty rate (Rate of living on less than $2.15 a day). In this case of this graph, the regression line includes the entire data and does not make distinctions with other groups unlike graph a.
-
-From the graph we can observe an overall positive trend from the regression line. We should note however, that while the scattered data points do seem to follow that trend, the overall variance of the clustered data does not tightly follow the line. This can indicate that there is a weaker relationship in the data for these variables. 
+From the graph we can observe an overall positive trend from the regression line. We should note however, that while the scattered data points do seem to follow that trend, the overall variance of the clustered data does not tightly follow the line. This can indicate that there is a weaker relationship in the data for these variables.
 
 This visualization is relevant to us because we are able to get a more generalized depiction of the trend/ relationship between the two variables. We can see that while `log_murder_rate` and `log_poverty_rate` do have a positive linear relationship, it is not necessarily strong overall.
 
-
 **GRAPH:**
+
 ```{r}
 # Murder Rate and Gini
 
@@ -1041,46 +1032,38 @@ murder_ginni<-gap_knnreg|>
 summary(murder_ginni)
 ```
 
-**Discussion:**
-*Graph a:* 
-This graph is a scatter plot that includes linear regression lines to better illustrate the relationships between the variables. The variables being explored here include the response variable of `log_murder_rate` which is the the logged Murders per 100,000 people, along with `gini` which is a measure of income inequality. Higher means more inequality. These variables are then distinguished by the `world_4region` variable to better explore trends and/or relationships between world regions. In this case of this graph, the regression lines are isolated to the world regions so we can better understand any trends individually. 
+**Discussion:** *Graph a:* This graph is a scatter plot that includes linear regression lines to better illustrate the relationships between the variables. The variables being explored here include the response variable of `log_murder_rate` which is the the logged Murders per 100,000 people, along with `gini` which is a measure of income inequality. Higher means more inequality. These variables are then distinguished by the `world_4region` variable to better explore trends and/or relationships between world regions. In this case of this graph, the regression lines are isolated to the world regions so we can better understand any trends individually.
 
 From the graph we can observe a positive trend with countries in the Americas and Africa having the steepest slopes while Asia has a slightly increasing decreased (if not horizontal) slope. Finally, looking at the Europe region we can see it has a weak positive trend in its slope. Looking at the data point within each region closer, we can see that there is not as strong of a cluster around any of the regression lines, likely meaning there is a weaker suggesting a relatively limited linear relationship between these variables.
 
 This visualization is relevant to us because we are able to take a closer look into the overall general trend of the variables `log_murder_rate` and `gini` between the regions themselves. This is helpful in better understanding hidden details that might have been missed in more general trends such as in graph b.
 
-*Graph b:*
-This graph is a scatter plot that includes linear regression lines to better illustrate the relationships between the variables. The variables being explored here include the response variable of `log_murder_rate` which is the the logged Murders per 100,000 people, along with `gini` which is a measure of income inequality. Higher means more inequality. In this case of this graph, the regression line includes the entire data and does not make distinctions with other groups unlike graph a.
+*Graph b:* This graph is a scatter plot that includes linear regression lines to better illustrate the relationships between the variables. The variables being explored here include the response variable of `log_murder_rate` which is the the logged Murders per 100,000 people, along with `gini` which is a measure of income inequality. Higher means more inequality. In this case of this graph, the regression line includes the entire data and does not make distinctions with other groups unlike graph a.
 
 From the graph we can observe an overall positive trend from the regression line. The variance about the regression line is a bit more compact compared to the previous variable comparison. While not the greatest with keeping the data points clustered about the line, this can still indicate a relatively decent linear relationship in the data for these variables. We will also note that the variation about the line is comparatively better than the graph of `log_murder_rate` and `log_poverty_rate` indicating a stronger linear relationship of gini data compared to poverty rate.
 
 This visualization is relevant to us because we are able to get a more generalized depiction of the trend/ relationship between the two variables. We can see that while `log_murder_rate` and `log_poverty_rate` do have a positive linear relationship, it is not necessarily strong overall. It is also interesting to notice some similarities between this graph and the `log_poverty_rate` graph as both predictor variables hold elements of financial outcome. This will be interesting to explore further.
 
-*Stats:*
-$Correlation= 0.6935138$	
+*Stats:* $Correlation= 0.6935138$
 
 The correlation tells us the strength of the relationship between `log_murder_rate` and `gini`. Since the correlation is shown to be about 0.69, then we can say that there is a fairly strong positive relationship between `log_murder_rate` and `gini`.
- 
+
 $p-value=2e-16$
 
-Since the p-value of `gini` is very small (threshold:
-$p<=0.05$), we can say that the slope is significantly different from 0. 
-Therefore it is *statistically significant*.
-
+Since the p-value of `gini` is very small (threshold: $p<=0.05$), we can say that the slope is significantly different from 0. Therefore it is *statistically significant*.
 
 $R^2=0.481$
 
-This means that about 48.10% of the variation in `log_murder_rate` is
-explained by the model containing `gini`.
+This means that about 48.10% of the variation in `log_murder_rate` is explained by the model containing `gini`.
 
 $RSE=0.423$
 
-This means that the "average" distance of the `log_murder_rate` from its
-predicted value is about 0.423 units of `log_murder_rate`.
+This means that the "average" distance of the `log_murder_rate` from its predicted value is about 0.423 units of `log_murder_rate`.
 
-[CHOOSE THIS GRAPH] - we will likely plan to choose this graph to include in the final report since it has the strongest relationship compared from our EDA of the regression model. 
+\[CHOOSE THIS GRAPH\] - we will likely plan to choose this graph to include in the final report since it has the strongest relationship compared from our EDA of the regression model.
 
 **GRAPH:**
+
 ```{r}
 # Murder Rate and Life Expectancy
 
@@ -1108,18 +1091,15 @@ gap_knnreg |>
 
 ```
 
-**Discussion:**
-*Graph a:* 
-This graph is a scatter plot that includes linear regression lines to better illustrate the relationships between the variables. The variables being explored here include the response variable of `log_murder_rate` which is the the logged Murders per 100,000 people, along with `life_exp` which is the Average life expectancy. These variables are then distinguished by the `world_4region` variable to better explore trends and/or relationships between world regions. In this case of this graph, the regression lines are isolated to the world regions so we can better understand any trends individually. 
+**Discussion:** *Graph a:* This graph is a scatter plot that includes linear regression lines to better illustrate the relationships between the variables. The variables being explored here include the response variable of `log_murder_rate` which is the the logged Murders per 100,000 people, along with `life_exp` which is the Average life expectancy. These variables are then distinguished by the `world_4region` variable to better explore trends and/or relationships between world regions. In this case of this graph, the regression lines are isolated to the world regions so we can better understand any trends individually.
 
 From the graph we can observe a negative trend with countries in Europe having the steepest slope while Africa, Asia and the Americas also have a substantial but slightly less steep slope. Looking closer at the data points within each region, we can see that Europe's points have a stronger cluster about their regression line followed by Asia indicating a stronger linear relationship between `log_murder_rate` and `life_exp` within these regions. African and the Americas, on the other hand, have more variance within their respective clusters around the regression lines. This likely meaning there is a weaker suggesting a relatively limited linear relationship between these variables.
 
-This visualization is relevant to us because we are able to take a closer look into the overall general trend of the variables `log_murder_rate` and `life_exp` between the regions themselves. This is helpful in better understanding hidden details that might have been missed in more general trends such as in graph b. It is also interesting to look into a variable not necessarily associated with money and finances like the last two we compared. 
+This visualization is relevant to us because we are able to take a closer look into the overall general trend of the variables `log_murder_rate` and `life_exp` between the regions themselves. This is helpful in better understanding hidden details that might have been missed in more general trends such as in graph b. It is also interesting to look into a variable not necessarily associated with money and finances like the last two we compared.
 
-*Graph b:*
-This graph is a scatter plot that includes linear regression lines to better illustrate the relationships between the variables. The variables being explored here include the response variable of `log_murder_rate` which is the the logged Murders per 100,000 people, along with `life_exp` which is the Average life expectancy. In this case of this graph, the regression line includes the entire data and does not make distinctions with other groups unlike graph a.
+*Graph b:* This graph is a scatter plot that includes linear regression lines to better illustrate the relationships between the variables. The variables being explored here include the response variable of `log_murder_rate` which is the the logged Murders per 100,000 people, along with `life_exp` which is the Average life expectancy. In this case of this graph, the regression line includes the entire data and does not make distinctions with other groups unlike graph a.
 
-From the graph we can observe an overall negative trend from the regression line. The variance of the clustered data does not tightly follow the line. This can indicate that there is a weaker relationship in the data for these variables. 
+From the graph we can observe an overall negative trend from the regression line. The variance of the clustered data does not tightly follow the line. This can indicate that there is a weaker relationship in the data for these variables.
 
 This visualization is relevant to us because we are able to get a more generalized depiction of the trend/ relationship between the two variables. We can see that while `log_murder_rate` and `life_exp` do have a negative linear relationship, even if it is not necessarily very strong overall.
 
